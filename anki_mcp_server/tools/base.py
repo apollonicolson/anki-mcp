@@ -288,10 +288,20 @@ def _auto_response(func: Callable) -> Callable:
     return wrapper
 
 
-def register_tools(mcp, call_main_thread: Callable) -> None:
-    """Register all T-defined tools with MCP server."""
+# Advertised by default. Every other tool stays callable through
+# anki {cmd:"tool"}; collection work goes through anki speculate/apply scripts.
+CORE_TOOLS = frozenset({
+    "anki", "gui", "sync", "get-profiles", "load-profile", "create-backup",
+    "snapshot-create", "snapshot-list", "snapshot-prune", "snapshot-restore-plan",
+    "journal-tail", "journal-revert", "journal-commit", "offsite-push", "reload-tools",
+})
+
+
+def register_tools(mcp, call_main_thread: Callable, legacy: bool = False) -> None:
+    """Advertise the core tools, or every tool when config legacy_tools is on."""
     for name, meta in _registry.items():
-        _make_mcp_tool(mcp, call_main_thread, name, meta)
+        if legacy or name in CORE_TOOLS:
+            _make_mcp_tool(mcp, call_main_thread, name, meta)
 
 
 def _make_mcp_tool(mcp, call_main_thread, name: str, meta: dict) -> None:

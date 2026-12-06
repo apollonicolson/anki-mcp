@@ -25,6 +25,8 @@ class Config:
     http_host: str = "127.0.0.1"
     # Extra Host values (e.g. a tunnel hostname) beyond the loopback defaults
     allowed_hosts: tuple = ()
+    # Advertise every tool, not just the core set
+    legacy_tools: bool = False
 
     # General
     auto_connect_on_startup: bool = True

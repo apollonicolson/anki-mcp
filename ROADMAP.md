@@ -30,14 +30,15 @@ types, using anki-mcp as the only write path.
 
 Gate: the checks above pass; commit and push.
 
-## Phase 1: fewer tools
+## Phase 1: fewer tools (done 2026-12-06)
 
-- Keep advertised: `anki`, `gui`, `sync`, profile, `snapshot-*`, `journal-*`,
-  `reload-tools`.
-- Hide the others behind a config flag (`legacy_tools`, default off). Delete
-  nothing until a month passes with no use.
-- `scripts/`: saved, reviewed scripts for repeated jobs (dedupe, retag,
-  note-type remap, field fill), loaded by name in `speculate`.
+- [x] 15 tools advertised (`CORE_TOOLS`); the rest are hidden behind
+      `legacy_tools` (default off) and can be called via `anki {cmd:"tool"}`.
+      Delete nothing before 2027-01-06, and only if unused by then.
+- [x] `scripts/`: `retag`, `field-fill`, `notetype-remap`, loaded by `name`
+      with `params` in speculate and apply. Dedupe stays in `anki` analyze
+      until Phase 5.
+- [x] Map of each hidden tool to its replacement: `TOOL-MAP.md`
 
 Gate: every hidden tool's job has a script or `anki` command that does it,
 tested by speculating on a copy.

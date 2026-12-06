@@ -887,11 +887,19 @@ def anki(request: dict[str, Any]) -> dict[str, Any]:
                 "blame": _journal.blame(col().path, int(request["id"]))}
     if cmd == "speculate":
         from .speculate import speculate
+        from .speculate import load_script
         return speculate(request.get("from", "now"), request.get("ops") or [],
-                         request.get("label", "spec"), request.get("script"))
+                         request.get("label", "spec"),
+                         load_script(request.get("script"), request.get("name")),
+                         request.get("params"))
     if cmd == "apply":
-        from .speculate import apply
-        return apply(request["base"], request["value"], request.get("script"))
+        from .speculate import apply, load_script
+        return apply(request["base"], request["value"],
+                     load_script(request.get("script"), request.get("name")), request.get("params"))
+    if cmd == "tool":
+        # Reach a tool that is not advertised. It journals its own writes.
+        from ..handler_registry import execute
+        return {"tool": request["name"], "result": execute(request["name"], request.get("args") or {})}
     if cmd == "export":
         return _call(EXPORT_FORMATS, request.get("format", "csv"), request, "export format")
     if cmd == "transact":
@@ -901,7 +909,7 @@ def anki(request: dict[str, Any]) -> dict[str, Any]:
     raise ToolError(
         f"Unknown cmd: {cmd}",
         hint=("query, inspect, analyze, diff, as-of, history, blame, "
-              "speculate, apply, transact, alter, export"),
+              "speculate, apply, tool, transact, alter, export"),
     )
 
 

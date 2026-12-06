@@ -91,7 +91,8 @@ def snapshot_create(label: str = None, include_media: bool = False):
         checkpoint = f"unavailable: {e}"
 
     safe_label = "".join(c for c in (label or "") if c.isalnum() or c in "-_")[:40]
-    name = time.strftime("snap-%Y%m%d-%H%M%S") + (f"-{safe_label}" if safe_label else "")
+    name = (time.strftime("snap-%Y%m%d-%H%M%S") + f"{int(time.time() * 1000) % 1000:03d}"
+            + (f"-{safe_label}" if safe_label else ""))
     dest = os.path.join(_snap_root(), name)
     if os.path.exists(dest):
         raise ToolError(f"Snapshot already exists: {name}")

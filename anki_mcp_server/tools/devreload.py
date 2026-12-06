@@ -48,7 +48,8 @@ def reload_tools():
         for name in list(mcp._tool_manager._tools):
             mcp.remove_tool(name)
         new_base = importlib.import_module(pkg + ".base")
-        new_base.register_tools(mcp, call_main_thread)
+        new_base.register_tools(mcp, call_main_thread,
+                                legacy=getattr(mcp_server, "_ACTIVE_LEGACY", False))
         advertised = len(mcp._tool_manager._tools)
 
     return {

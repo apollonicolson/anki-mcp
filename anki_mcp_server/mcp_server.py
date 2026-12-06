@@ -33,6 +33,7 @@ from .primitives import register_all_tools, register_all_resources, register_all
 # reload-tools uses these to re-advertise tools in place.
 _ACTIVE_MCP = None
 _ACTIVE_CALL_MAIN_THREAD = None
+_ACTIVE_LEGACY = False
 
 
 class McpServer:
@@ -178,12 +179,13 @@ class McpServer:
         mcp = FastMCP("anki-mcp", streamable_http_path="/", transport_security=security_settings)
 
         # Published so reload-tools can re-advertise the tool list without a restart.
-        global _ACTIVE_MCP, _ACTIVE_CALL_MAIN_THREAD
+        global _ACTIVE_MCP, _ACTIVE_CALL_MAIN_THREAD, _ACTIVE_LEGACY
         _ACTIVE_MCP = mcp
         _ACTIVE_CALL_MAIN_THREAD = self._call_main_thread
+        _ACTIVE_LEGACY = bool(self._config.legacy_tools)
 
         # Register all MCP primitives
-        register_all_tools(mcp, self._call_main_thread)
+        register_all_tools(mcp, self._call_main_thread, legacy=_ACTIVE_LEGACY)
         register_all_resources(mcp, self._call_main_thread)
         register_all_prompts(mcp)
 

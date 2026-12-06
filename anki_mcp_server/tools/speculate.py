@@ -35,7 +35,7 @@ col = Collection(payload["path"])
 applied = []
 try:
     if payload.get("script"):
-        scope = {"col": col, "result": None}
+        scope = {"col": col, "params": payload.get("params") or {}, "result": None}
         exec(compile(payload["script"], "<script>", "exec"), scope)
         applied.append({"op": "script", "result": scope["result"]})
     for op in payload.get("ops") or []:
@@ -131,14 +131,30 @@ def _fork(base: str, label: str) -> tuple:
         raise ToolError(f"No such snapshot: {base}", hint="Use snapshot-list")
 
     safe = "".join(c for c in label if c.isalnum() or c in "-_")[:32] or "spec"
-    name = time.strftime("spec-%Y%m%d-%H%M%S-") + safe
+    name = time.strftime("spec-%Y%m%d-%H%M%S") + f"{int(time.time() * 1000) % 1000:03d}-" + safe
     dest = os.path.join(_snap_root(), name)
     os.makedirs(dest, exist_ok=True)
     _reflink(src, os.path.join(dest, "collection.anki2"))
     return name, base
 
 
-def speculate(base: str = "now", ops: list = None, label: str = "spec", script: str = None):
+SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "scripts")
+
+
+def load_script(script: str = None, name: str = None) -> str:
+    """Inline source, or a saved script from scripts/<name>.py."""
+    if name:
+        path = os.path.join(SCRIPTS_DIR, os.path.basename(name) + ".py")
+        if not os.path.isfile(path):
+            saved = sorted(f[:-3] for f in os.listdir(SCRIPTS_DIR) if f.endswith(".py"))
+            raise ToolError(f"No saved script: {name}", hint=f"one of {saved}")
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+    return script
+
+
+def speculate(base: str = "now", ops: list = None, label: str = "spec", script: str = None,
+              params: dict = None):
     """Produce an alternate collection value without touching the live collection.
 
     The result name feeds straight into anki {cmd:"diff"} or {cmd:"query", as_of:}.
@@ -159,7 +175,8 @@ def speculate(base: str = "now", ops: list = None, label: str = "spec", script: 
     env = dict(os.environ, PYTHONPATH=app_packages)
     started = time.time()
     proc = subprocess.run(
-        [interpreter, "-c", _DRIVER, json.dumps({"path": path, "ops": ops, "script": script})],
+        [interpreter, "-c", _DRIVER,
+         json.dumps({"path": path, "ops": ops, "script": script, "params": params})],
         capture_output=True, text=True, env=env, timeout=TIMEOUT_SECONDS,
     )
     marker = proc.stdout.rfind("---RESULT---")
@@ -182,14 +199,14 @@ def speculate(base: str = "now", ops: list = None, label: str = "spec", script: 
         "duration_ms": round((time.time() - started) * 1000, 1),
         "isolation": "subprocess",
         "next": [f'anki {{"cmd":"diff","a":"{resolved_base}","b":"{name}"}}',
-                 *([f'anki {{"cmd":"apply","base":"{resolved_base}","value":"{name}","script":...}}']
+                 *([f'anki {{"cmd":"apply","base":"{resolved_base}","value":"{name}", <same script/name and params>}}']
                    if script else []),
                  f'anki {{"cmd":"query","as_of":"{name}","sql":"SELECT ..."}}'],
         "note": "speculative value only; the live collection was never opened",
     }
 
 
-def apply(base: str, value: str, script: str):
+def apply(base: str, value: str, script: str, params: dict = None):
     """Run a speculated script on the live collection, guarded both sides.
 
     Before: live notes must still equal `base`, or the speculation is stale.
@@ -216,7 +233,7 @@ def apply(base: str, value: str, script: str):
     window = mw()
     window.requireReset()
     try:
-        scope = {"col": col(), "result": None}
+        scope = {"col": col(), "params": params or {}, "result": None}
         exec(compile(script, "<script>", "exec"), scope)
     finally:
         window.maybeReset()

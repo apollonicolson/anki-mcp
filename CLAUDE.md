@@ -215,6 +215,10 @@ def are_suspended(cards: list[int]):
 - Server stops on `profile_will_close` hook
 - Fallback cleanup on `app_will_close` (Edge case: called on profile switch)
 
+### Advertised Tools
+
+Only `CORE_TOOLS` (`tools/base.py`) are advertised unless config `legacy_tools` is true. Collection work goes through `anki` speculate → diff → apply with inline or saved scripts (`scripts/`). See `TOOL-MAP.md`.
+
 ### DNS Rebinding Protection
 
 Enabled in `mcp_server.py`: only loopback Host/Origin values pass. A tunnel hostname (Cloudflare, ngrok) goes in the add-on config key `allowed_hosts`.
