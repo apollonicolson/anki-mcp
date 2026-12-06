@@ -109,17 +109,21 @@ speculated and written up in `batches/001-qa-merge.md`, waiting for a yes.
   preset (desired retention 0.85 to 0.88, 5 to 10 new cards a day).
 - Apollo edits the AI-proposed cards before they enter a course.
 
-### PPL course (Australia)
+### PPL course
 
-- Apollo is in Australia, so the course follows the CASA PPL subjects.
-  Applicable anywhere: aerodynamics, meteorology, navigation, aircraft general
-  knowledge, human factors.
-- Notes are tagged by script `ppl-jurisdiction` (applied 2026-12-06):
-  `ppl::jur::general` 2,854, `ppl::jur::us` 1,064 (FARs, AIM, NTSB, FAA),
-  `ppl::jur::ca` 357 (PSTAR, Transport Canada Air Law).
-- US and Canadian rules are not deleted. They are excluded from the course and
-  kept for comparison. Australian air law (CASR Parts 61/91, AIP, VFRG) has no
-  cards yet: AI drafts them from CASA sources and Apollo edits them.
+- Jurisdictions in scope: Australia (CASA, primary), New Zealand (CAA NZ),
+  United States (FAA), and possibly Germany (EASA Part-FCL). Canada is out of
+  scope.
+- Applicable anywhere (ICAO): aerodynamics, meteorology, navigation, aircraft
+  general knowledge, human factors, right of way, light signals, wake
+  turbulence, radio procedure.
+- Tags (2026-12-06): `ppl::jur::general` 3,055, `ppl::jur::us` 1,065,
+  `ppl::jur::ca` 155. The Canada tag first covered 357 notes; reading them by
+  hand moved 201 ICAO-common notes to general and 1 to us.
+- Course structure: the general cards are the core, plus one air-law track per
+  country. US cards form the US track. AU, NZ and DE air law have no cards
+  yet; AI drafts them from CASA, CAA NZ and EASA sources and Apollo edits.
+- The 155 Canada-only notes are proposed for deletion in batch 002.
 
 ## Phase 7: daily habit
 
