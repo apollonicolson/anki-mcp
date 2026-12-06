@@ -43,7 +43,7 @@ Gate: the checks above pass; commit and push.
 Gate: every hidden tool's job has a script or `anki` command that does it,
 tested by speculating on a copy.
 
-## Phase 2: inventory (read-only)
+## Phase 2: inventory (read-only, done 2026-12-06)
 
 Output: `~/Documents/anki/consolidation/inventory.md`
 
@@ -53,7 +53,14 @@ Output: `~/Documents/anki/consolidation/inventory.md`
   template shapes
 - Exact and near-duplicate notes; leeches; empty and orphaned notes; unused media
 
-Gate: the inventory exists and its counts add up to the totals.
+Gate: the inventory exists and its counts add up to the totals. Met: cards
+and note-type counts both add up; no notes are only on fedora.
+
+Finding that changes Phase 3: 1,835 of 154,162 notes (1.2%) have ever been
+reviewed, and 98% of cards are new. About 95,000 notes are reference text,
+not flashcards: the IPA drill (51,570), Bible text "Logos PCE" (31,102) and
+EGW text (11,948). Remapping those into QA/Cloze would be wrong. Waiting on
+Apollo to decide what happens to reference corpora before Phase 3.
 
 ## Phase 3: target note types
 
