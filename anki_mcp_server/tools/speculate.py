@@ -244,7 +244,8 @@ def apply(base: str, value: str, script: str, params: dict = None):
     notes_match = (_rows(value, NOTES_BY_NAME) == _rows(after["b"], NOTES_BY_NAME)
                    if not plan["added"] else
                    after["added"] == plan["added"] == after["removed"])
-    cards_match = _rows(value, CARDS_BY_NAME) == _rows(after["b"], CARDS_BY_NAME)
+    cards_sql = CARDS_BY_NAME if not plan["added"] else CARDS_BY_STATE
+    cards_match = sorted(_rows(value, cards_sql)) == sorted(_rows(after["b"], cards_sql))
     matches = notes_match and cards_match
     return {
         "applied": True,
@@ -265,6 +266,9 @@ NOTES_BY_NAME = ("select n.id, n.flds, n.tags, m.name from notes n "
                  "join notetypes m on m.id = n.mid order by n.id")
 CARDS_BY_NAME = ("select c.id, d.name, c.queue, c.type, c.due, c.ivl from cards c "
                  "join decks d on d.id = c.did order by c.id")
+# Added cards get new ids live, so compare them without ids.
+CARDS_BY_STATE = ("select d.name, c.ord, c.queue, c.type, c.due, c.ivl, c.reps from cards c "
+                  "join decks d on d.id = c.did")
 
 
 def _rows(snapshot: str, sql: str) -> list:
