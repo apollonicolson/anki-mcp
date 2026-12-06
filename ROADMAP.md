@@ -59,8 +59,11 @@ and note-type counts both add up; no notes are only on fedora.
 Finding that changes Phase 3: 1,835 of 154,162 notes (1.2%) have ever been
 reviewed, and 98% of cards are new. About 95,000 notes are reference text,
 not flashcards: the IPA drill (51,570), Bible text "Logos PCE" (31,102) and
-EGW text (11,948). Remapping those into QA/Cloze would be wrong. Waiting on
-Apollo to decide what happens to reference corpora before Phase 3.
+EGW text (11,948). Remapping those into QA/Cloze would be wrong.
+Decided: reference corpora move to `Library::<old deck path>` with their note
+types untouched, and stay out of courses. Done 2026-12-06 by script
+`move-to-library`: 94,620 cards in 104 decks; the live collection matches the
+speculated copy when compared by deck name.
 
 ## Phase 3: target note types
 

@@ -239,16 +239,31 @@ def apply(base: str, value: str, script: str, params: dict = None):
         window.maybeReset()
 
     after = snapshot_diff(value, "now", limit=20)
+    cards_match = _cards_by_deck_name(value) == _cards_by_deck_name(after["b"])
     matches = (after["changed"] == 0 and after["added"] == plan["added"]
-               and after["removed"] == plan["removed"])
+               and after["removed"] == plan["removed"] and cards_match)
     return {
         "applied": True,
         "matches_speculation": matches,
         "planned": {k: plan[k] for k in ("added", "removed", "changed")},
         "result": scope["result"],
         "rollback": rollback,
+        "cards_match": cards_match,
         **({} if matches else {
             "divergence": after,
             "hint": f"journal-revert this txid for field/tag edits; snapshot-restore-plan {rollback} for the rest",
         }),
     }
+
+
+def _cards_by_deck_name(snapshot: str) -> list:
+    """Card state keyed by deck name: new decks get different ids live than in the copy."""
+    from .timetravel import _connect, _resolve
+
+    con = _connect(_resolve(snapshot)[0])
+    try:
+        return con.execute(
+            "select c.id, d.name, c.queue, c.type, c.due, c.ivl from cards c "
+            "join decks d on d.id = c.did order by c.id").fetchall()
+    finally:
+        con.close()
