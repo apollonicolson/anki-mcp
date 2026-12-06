@@ -80,6 +80,9 @@ speculated copy when compared by deck name.
 Gate: the number of note types in use falls to the target set plus documented
 exceptions.
 
+Progress: batch 001 (56 Front/Back types, 14,001 notes into `QA`) is
+speculated and written up in `batches/001-qa-merge.md`, waiting for a yes.
+
 ## Phase 4: card audit
 
 - Rubric (Matuschak): focused, precise, consistent, tractable, effortful; no
