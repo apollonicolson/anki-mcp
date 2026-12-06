@@ -109,6 +109,18 @@ speculated and written up in `batches/001-qa-merge.md`, waiting for a yes.
   preset (desired retention 0.85 to 0.88, 5 to 10 new cards a day).
 - Apollo edits the AI-proposed cards before they enter a course.
 
+### PPL course (Australia)
+
+- Apollo is in Australia, so the course follows the CASA PPL subjects.
+  Applicable anywhere: aerodynamics, meteorology, navigation, aircraft general
+  knowledge, human factors.
+- Notes are tagged by script `ppl-jurisdiction` (applied 2026-12-06):
+  `ppl::jur::general` 2,854, `ppl::jur::us` 1,064 (FARs, AIM, NTSB, FAA),
+  `ppl::jur::ca` 357 (PSTAR, Transport Canada Air Law).
+- US and Canadian rules are not deleted. They are excluded from the course and
+  kept for comparison. Australian air law (CASR Parts 61/91, AIP, VFRG) has no
+  cards yet: AI drafts them from CASA sources and Apollo edits them.
+
 ## Phase 7: daily habit
 
 - FSRS optimised for each preset once there are enough reviews
