@@ -12,7 +12,7 @@ scripts live in `anki_mcp_server/scripts/`.
 | Hidden tool | Replacement |
 |---|---|
 | find-notes, raw-sql, schema, query-syntax, api-reflect | `anki` query / inspect; `as_of` with `sql` |
-| replace-tags, apply-tags-file, clear-unused-tags | script `retag`; `col.tags.clear_unused_tags()` |
+| replace-tags, apply-tags-file, clear-unused-tags | script `retag` (add, remove, rename) or `retag-rules` (regex by deck); `col.tags.clear_unused_tags()` |
 | update-fields-file | script `field-fill` |
 | merge-duplicates, notetype-audit | `anki` analyze; script `notetype-remap` |
 | add-note, import-json, import-notes-file, can-add-notes | `anki` transact add; script with `col.add_note` |

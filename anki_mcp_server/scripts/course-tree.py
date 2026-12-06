@@ -32,6 +32,10 @@ for src, tagq, dest in params["splits"]:
 renamed = []
 for c in course_group:
     did = col.decks.id_for_name(c)
+    if did is None:  # already grouped: find it by its leaf name outside Library
+        did = next((d.id for d in col.decks.all_names_and_ids()
+                    if d.name.split("::")[-1] == c and d.name.count("::") == 1
+                    and not d.name.startswith("Library")), None)
     if did is None:
         did = col.decks.id(full(c))  # create, e.g. a course with no cards yet
     else:
@@ -53,6 +57,14 @@ for c in course_group:
     d["newLimit"] = active.get(c)
     col.decks.save(d)
 
-result = {"renamed": len(renamed), "split_moved": split_moved, "presets": pid,
+# 5. Drop group parents left empty by a regroup.
+dropped = []
+for name in params.get("drop_if_empty", []):
+    did = col.decks.id_for_name(name)
+    if did and not col.decks.cids(did, children=True):
+        col.decks.remove([did])
+        dropped.append(name)
+
+result = {"dropped": dropped, "renamed": len(renamed), "split_moved": split_moved, "presets": pid,
           "fsrs_enabled": bool(col.get_config("fsrs", False)),
           "unmatched_top": sorted({n.name.split("::")[0] for n in col.decks.all_names_and_ids()} - set(groups))}
