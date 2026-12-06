@@ -75,6 +75,7 @@ speculated copy when compared by deck name.
 | Cloze | Text, Why, Source |
 | Image Occlusion | built in (Anki 23.10+) |
 | Term | Term, Definition, Why, Source (reversed card only where both directions are needed) |
+| Sequence | Title, Reference, Position, Context, Line, Full text, Audio, Source (memorisation: next line, recite the whole passage) |
 
 - Map every family from Phase 2 to a target type, field by field.
 - Each remap is a schema change, so it goes into a batch for review.
@@ -107,13 +108,66 @@ better note of each group.
 
 ## Phase 6: courses
 
-- One course per topic node: every deck under it is source material. Overlap
-  between them (`~/Documents/anki/consolidation/overlap.md`: word-level done,
-  semantic next) decides what merges.
-- Structure: a deck hierarchy for each course, plus `course::chapter::topic` tags.
-- Each course gets an outline, its ordering (new-card position), and an FSRS
-  preset (desired retention 0.85 to 0.88, 5 to 10 new cards a day).
-- Apollo edits the AI-proposed cards before they enter a course.
+Design rules, from Apollo's own notes (Tana via kora `tana-harvest/`; ChatGPT
+"Design Clojure Workbench" 2026-09-17; quotes in
+`~/Documents/anki/consolidation/apollo-learning-design.md`):
+
+- **Deck = course (an activity), one level deep.** "Mapping activities, not
+  subjects"; "Directories are pointless."
+- **Tags = address and subjects**, as many as apply: `src::<old deck path>`
+  keeps every old location, `subj::…` for topics. One item "can be in every
+  place."
+- **Order is a separate layer.** "Stable addresses, optional orders." Overview
+  and sources first, then prerequisite order (new-card position).
+- **Card types progress:** recognition (multiple choice), then cloze, then free
+  recall and application ("knowledge applied, becomes understanding").
+- **Support fades:** Why/Example hints show on young cards, hide on mature ones.
+- **Unlock:** detail cards stay suspended until their prerequisites are mature.
+
+Principles from Ellen White, *Education* (1903), read in the Gutenberg text
+(#62102); page numbers are the book's:
+
+| Principle | Source | In the method |
+|---|---|---|
+| Physiology and hygiene are "the basis of all educational effort" | Ed 195 | Health is the first course and a prerequisite for the rest |
+| Simple lessons first, deeper as the learner grows | Ed 196 | Overview cards first; detail unlocks later |
+| Practical hygiene matters more than "many of the technicalities" | Ed 197 | Practice cards come before technical detail, which stays (Apollo wants the detail) |
+| A "thorough knowledge of these laws" | Ed 197 | Depth is kept, not trimmed |
+| Study the body's "adaptation of means to ends" | Ed 198 | Design → function → disease → treatment |
+| Facts alone "will prove of little benefit"; knowledge must be put to use | Ed 200 | Every course ends in application cards and real practice |
+| Mental and physical powers "equally taxed" | Ed 209 | Short sessions, balanced with physical work |
+| "Concentration for worthy ends"; many books may be "a positive evil" | Ed 189 | Two or three courses active at a time |
+| "Cramming ... destroys health" | Ed 226 | A daily cap on study time |
+| Book-only education gives "superficial thinking"; "accuracy and thoroughness" | Ed 220, 222 | Depth before breadth; hands-on work where possible |
+| True education values scientific knowledge | Ed 225 | Sources are real science; speculation is labelled as such |
+
+Steps:
+
+1. Course list: AI proposes courses from the overlap clusters; Apollo approves
+   the list (the only decision in this phase).
+2. Flatten: move cards into course decks and tag `src::` first. Moves and tags
+   are undoable, so they apply without a batch.
+3. Pilot course end to end, then repeat per course:
+   a. outline: overview cards, chapters, `subj::` tags;
+   b. prerequisite edges: AI drafts, Apollo edits; stored as `pre::<id>` tags;
+   c. new-card order from the edges (`reposition-new`);
+   d. `QA`/`Cloze` templates read a `stage::young` tag to show or hide hints;
+   e. a daily script retags stages and unsuspends cards whose prerequisites
+      are mature;
+   f. FSRS preset: desired retention 0.85 to 0.88, 5 to 10 new cards a day.
+4. Apollo edits the AI-proposed cards before they enter a course.
+
+### Course priorities (Apollo 2026-12-06/07)
+
+Courses and their sources: `~/Documents/anki/consolidation/subject-map.md`.
+
+0. Anthems: done 2026-12-07, 119 cards.
+1. Bible and devotion: Cross Prayer and Straight 2 the Heart, ARISE, memorising Bible and Ellen White text, Biblical Hebrew and Greek.
+2. Mathematics with computer science, Clojure included.
+3. Machine learning and AI.
+4. Everything else.
+
+`scripts/sequence-cards.py` builds memorisation cards from text files.
 
 ### PPL course
 
