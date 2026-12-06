@@ -16,7 +16,9 @@ types, using anki-mcp as the only write path.
   `~/Documents/anki/consolidation/batches/`. Nothing in it is applied until Apollo
   says yes.
 - **Git:** one commit per finished phase, pushed to `apollonicolson/anki-mcp` main.
-- **Course order:** chosen from the data (size, recent reviews, lapse rate).
+- **Course order:** the downloaded decks are topics Apollo intends to study, so
+  an unreviewed deck is not a low priority. Courses are built per topic, by
+  merging the decks on that topic that overlap (decided 2026-12-06).
 - **Generation effect:** AI proposes, merges and audits; Apollo writes or edits
   the cards that become course material.
 
@@ -99,7 +101,9 @@ speculated and written up in `batches/001-qa-merge.md`, waiting for a yes.
 
 ## Phase 6: courses
 
-- Rank candidate courses from the Phase 2 data and start with the most used.
+- One course per topic node: every deck under it is source material. Overlap
+  between them (`~/Documents/anki/consolidation/overlap.md`: word-level done,
+  semantic next) decides what merges.
 - Structure: a deck hierarchy for each course, plus `course::chapter::topic` tags.
 - Each course gets an outline, its ordering (new-card position), and an FSRS
   preset (desired retention 0.85 to 0.88, 5 to 10 new cards a day).
@@ -114,5 +118,7 @@ speculated and written up in `batches/001-qa-merge.md`, waiting for a yes.
 
 ## Open questions
 
-- Whether near-duplicate detection uses embeddings (needs a model or API) or text
-  similarity only. Decide in Phase 5 from what text similarity alone finds.
+- Semantic overlap needs embeddings. Word-level overlap found 2,081 notes with a
+  near twin (3.5%), mostly copies; same-topic decks in different words need
+  embeddings. Plan: a small local CPU model (model2vec or fastembed) in a uv
+  venv, so nothing leaves the machine.
