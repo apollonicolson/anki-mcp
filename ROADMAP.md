@@ -95,6 +95,12 @@ speculated and written up in `batches/001-qa-merge.md`, waiting for a yes.
 
 ## Phase 5: dedupe and merge
 
+Progress 2026-12-06: semantic overlap is done (`offline/embed.py`; see
+`overlap.md`). It found 1,420 notes in 615 twin groups, tagged
+`dup::sem::NNNN`. Next: one review batch per course cluster that keeps the
+better note of each group.
+
+
 - Exact duplicates first, then near duplicates (text and embedding similarity).
 - A merge keeps the card with the most review history and deletes the rest, so
   every merge goes into a batch for review.
@@ -134,7 +140,5 @@ speculated and written up in `batches/001-qa-merge.md`, waiting for a yes.
 
 ## Open questions
 
-- Semantic overlap needs embeddings. Word-level overlap found 2,081 notes with a
-  near twin (3.5%), mostly copies; same-topic decks in different words need
-  embeddings. Plan: a small local CPU model (model2vec or fastembed) in a uv
-  venv, so nothing leaves the machine.
+- Settled: local model2vec (`potion-base-32M`) in `~/.cache/anki-embed/.venv`;
+  cutoff 0.90 set by reading samples.
