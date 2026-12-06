@@ -166,10 +166,14 @@ class McpServer:
         Thread Safety:
             Runs in background thread. Never accesses Qt or Anki APIs directly.
         """
-        # Disable DNS rebinding protection to allow tunnels/proxies (ngrok, Cloudflare, etc.)
-        # The addon runs locally and users explicitly configure tunnel access
+        # Loopback only, so a DNS-rebound web page cannot drive the collection.
+        # A tunnel hostname goes in config "allowed_hosts".
+        extra = list(self._config.allowed_hosts or ())
         security_settings = TransportSecuritySettings(
-            enable_dns_rebinding_protection=False
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"] + extra,
+            allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"]
+            + [f"https://{h}" for h in extra],
         )
         mcp = FastMCP("anki-mcp", streamable_http_path="/", transport_security=security_settings)
 

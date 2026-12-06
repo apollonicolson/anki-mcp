@@ -217,7 +217,7 @@ def are_suspended(cards: list[int]):
 
 ### DNS Rebinding Protection
 
-Disabled in `mcp_server.py` to allow tunnel/proxy access (Cloudflare, ngrok). Users explicitly configure tunnel access.
+Enabled in `mcp_server.py`: only loopback Host/Origin values pass. A tunnel hostname (Cloudflare, ngrok) goes in the add-on config key `allowed_hosts`.
 
 ### Vendored Dependencies
 

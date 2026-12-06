@@ -23,6 +23,8 @@ class Config:
     # HTTP settings
     http_port: int = 3141
     http_host: str = "127.0.0.1"
+    # Extra Host values (e.g. a tunnel hostname) beyond the loopback defaults
+    allowed_hosts: tuple = ()
 
     # General
     auto_connect_on_startup: bool = True

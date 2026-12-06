@@ -34,7 +34,11 @@ payload = json.loads(sys.argv[1])
 col = Collection(payload["path"])
 applied = []
 try:
-    for op in payload["ops"]:
+    if payload.get("script"):
+        scope = {"col": col, "result": None}
+        exec(compile(payload["script"], "<script>", "exec"), scope)
+        applied.append({"op": "script", "result": scope["result"]})
+    for op in payload.get("ops") or []:
         kind = op.get("op")
         ids = [int(i) for i in op.get("ids") or []]
         if not ids and op.get("query"):
@@ -70,7 +74,7 @@ except Exception as e:
     result = {"ok": False, "error": "%s: %s" % (type(e).__name__, e), "applied": applied}
 finally:
     col.close()
-print("---RESULT---" + json.dumps(result))
+print("---RESULT---" + json.dumps(result, default=str))
 '''
 
 
@@ -97,10 +101,15 @@ def _anki_runtime() -> tuple:
     if app_packages is None:
         raise ToolError("could not locate Anki's app_packages directory")
 
-    bin_dir = os.path.join(os.path.dirname(app_packages), "python", "bin")
-    if os.path.isdir(bin_dir):
+    resources = os.path.dirname(app_packages)
+    # Linux/Windows bundle python/ beside app_packages; macOS embeds a framework.
+    for bin_dir in (os.path.join(resources, "python", "bin"),
+                    os.path.join(os.path.dirname(resources), "Frameworks",
+                                 "Python.framework", "Versions", "Current", "bin")):
+        if not os.path.isdir(bin_dir):
+            continue
         candidates = sorted(
-            (f for f in os.listdir(bin_dir) if f.startswith("python3.") and "-config" not in f),
+            (f for f in os.listdir(bin_dir) if f.startswith("python3.") and "-config" not in f and "intel64" not in f),
             reverse=True,
         )
         for name in candidates:
@@ -109,7 +118,7 @@ def _anki_runtime() -> tuple:
                 return path, app_packages
     raise ToolError(
         "Anki's bundled interpreter not found",
-        hint=f"looked in {bin_dir}; speculation needs it to run out of process",
+        hint=f"looked beside {app_packages}; speculation needs it to run out of process",
     )
 
 
@@ -129,17 +138,17 @@ def _fork(base: str, label: str) -> tuple:
     return name, base
 
 
-def speculate(base: str = "now", ops: list = None, label: str = "spec"):
+def speculate(base: str = "now", ops: list = None, label: str = "spec", script: str = None):
     """Produce an alternate collection value without touching the live collection.
 
     The result name feeds straight into anki {cmd:"diff"} or {cmd:"query", as_of:}.
     Schema-modifying ops (retype) are safe here: only the copy is marked for full
     upload, which is exactly what you want to inspect before committing.
     """
-    if not ops:
-        raise ToolError("speculate requires a non-empty ops list",
-                        hint=f"ops are {OPS}, each with ids or query")
-    for op in ops:
+    if not ops and not script:
+        raise ToolError("speculate requires ops or a script",
+                        hint=f"ops are {OPS}, each with ids or query; a script gets `col` and sets `result`")
+    for op in ops or []:
         if op.get("op") not in OPS:
             raise ToolError(f"Unknown speculative op: {op.get('op')}", hint=f"one of {OPS}")
 
@@ -150,7 +159,7 @@ def speculate(base: str = "now", ops: list = None, label: str = "spec"):
     env = dict(os.environ, PYTHONPATH=app_packages)
     started = time.time()
     proc = subprocess.run(
-        [interpreter, "-c", _DRIVER, json.dumps({"path": path, "ops": ops})],
+        [interpreter, "-c", _DRIVER, json.dumps({"path": path, "ops": ops, "script": script})],
         capture_output=True, text=True, env=env, timeout=TIMEOUT_SECONDS,
     )
     marker = proc.stdout.rfind("---RESULT---")
@@ -173,6 +182,56 @@ def speculate(base: str = "now", ops: list = None, label: str = "spec"):
         "duration_ms": round((time.time() - started) * 1000, 1),
         "isolation": "subprocess",
         "next": [f'anki {{"cmd":"diff","a":"{resolved_base}","b":"{name}"}}',
+                 *([f'anki {{"cmd":"apply","base":"{resolved_base}","value":"{name}","script":...}}']
+                   if script else []),
                  f'anki {{"cmd":"query","as_of":"{name}","sql":"SELECT ..."}}'],
         "note": "speculative value only; the live collection was never opened",
+    }
+
+
+def apply(base: str, value: str, script: str):
+    """Run a speculated script on the live collection, guarded both sides.
+
+    Before: live notes must still equal `base`, or the speculation is stale.
+    During: the notes the speculation changed are declared to the journal, so
+    journal-revert can undo field and tag edits.
+    After: live notes must equal `value`; new notes count by number, since their
+    ids are timestamps and cannot match.
+    """
+    from . import _journal
+    from .base import col, mw
+    from .timetravel import snapshot_diff
+
+    if not script:
+        raise ToolError("apply requires the script that was speculated")
+    drift = snapshot_diff(base, "now", limit=20)
+    rollback = drift["b"]
+    if drift["added"] or drift["removed"] or drift["changed"]:
+        raise ToolError("live collection moved since the speculation's base",
+                        hint="speculate again from now", drift=drift)
+
+    plan = snapshot_diff(base, value, limit=10_000_000)
+    _journal.declare_targets(col(), plan["changed_sample"])
+
+    window = mw()
+    window.requireReset()
+    try:
+        scope = {"col": col(), "result": None}
+        exec(compile(script, "<script>", "exec"), scope)
+    finally:
+        window.maybeReset()
+
+    after = snapshot_diff(value, "now", limit=20)
+    matches = (after["changed"] == 0 and after["added"] == plan["added"]
+               and after["removed"] == plan["removed"])
+    return {
+        "applied": True,
+        "matches_speculation": matches,
+        "planned": {k: plan[k] for k in ("added", "removed", "changed")},
+        "result": scope["result"],
+        "rollback": rollback,
+        **({} if matches else {
+            "divergence": after,
+            "hint": f"journal-revert this txid for field/tag edits; snapshot-restore-plan {rollback} for the rest",
+        }),
     }

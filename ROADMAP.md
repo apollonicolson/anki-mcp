@@ -1,0 +1,104 @@
+# Roadmap: anki-mcp and the collection consolidation
+
+Goal: turn the live collection (Mac profile `Apollo`, 154,162 notes, 630 decks on
+2026-12-06) into a small set of formal courses built on a few well-designed note
+types, using anki-mcp as the only write path.
+
+## Standing rules (decided 2026-12-06)
+
+- **Master collection:** Mac profile `Apollo`. Fedora's copy is checked once,
+  read-only, for notes the Mac lacks.
+- **Every write:** `speculate` on a copy, `diff`, then `apply`. Never write the
+  live collection any other way.
+- **Applied without review:** tag and field edits (journal-revert can undo them).
+- **Batched for review:** deletes, note-type merges, schema changes (these force a
+  full AnkiWeb upload). A batch is a speculated value plus a one-page summary in
+  `~/Documents/anki/consolidation/batches/`. Nothing in it is applied until Apollo
+  says yes.
+- **Git:** one commit per finished phase, pushed to `apollonicolson/anki-mcp` main.
+- **Course order:** chosen from the data (size, recent reviews, lapse rate).
+- **Generation effect:** AI proposes, merges and audits; Apollo writes or edits
+  the cards that become course material.
+
+## Phase 0: write path (done 2026-12-06, except the last item)
+
+- [x] `anki {cmd:"speculate", script}` runs Python on a copy
+- [x] `anki {cmd:"apply"}`: refuses on drift, journals targets, checks the result
+- [x] Mac snapshots (`cp -c`) and Mac interpreter lookup
+- [ ] Host/Origin allowlist: verify after the next Anki restart
+      (Origin `http://evil.example` must get 403, loopback 200)
+
+Gate: the checks above pass; commit and push.
+
+## Phase 1: fewer tools
+
+- Keep advertised: `anki`, `gui`, `sync`, profile, `snapshot-*`, `journal-*`,
+  `reload-tools`.
+- Hide the others behind a config flag (`legacy_tools`, default off). Delete
+  nothing until a month passes with no use.
+- `scripts/`: saved, reviewed scripts for repeated jobs (dedupe, retag,
+  note-type remap, field fill), loaded by name in `speculate`.
+
+Gate: every hidden tool's job has a script or `anki` command that does it,
+tested by speculating on a copy.
+
+## Phase 2: inventory (read-only)
+
+Output: `~/Documents/anki/consolidation/inventory.md`
+
+- Notes only on fedora (compared by guid)
+- Decks: notes, cards, reviews in the last 90 days, lapse rate
+- Note-type families (`Basic+…`, hash-suffixed copies) mapped to their field and
+  template shapes
+- Exact and near-duplicate notes; leeches; empty and orphaned notes; unused media
+
+Gate: the inventory exists and its counts add up to the totals.
+
+## Phase 3: target note types
+
+| Type | Fields |
+|---|---|
+| QA | Front, Back, Why, Example, Source |
+| Cloze | Text, Why, Source |
+| Image Occlusion | built in (Anki 23.10+) |
+| Term | Term, Definition, Why, Source (reversed card only where both directions are needed) |
+
+- Map every family from Phase 2 to a target type, field by field.
+- Each remap is a schema change, so it goes into a batch for review.
+
+Gate: the number of note types in use falls to the target set plus documented
+exceptions.
+
+## Phase 4: card audit
+
+- Rubric (Matuschak): focused, precise, consistent, tractable, effortful; no
+  yes/no; a single unambiguous answer; a source present.
+- Tags only, applied without review: `audit::ok`, `audit::split`,
+  `audit::vague`, `audit::yesno`, `audit::nosource`, `audit::leech`.
+- Proposed rewrites go into a batch for Apollo to edit, not applied directly.
+
+## Phase 5: dedupe and merge
+
+- Exact duplicates first, then near duplicates (text and embedding similarity).
+- A merge keeps the card with the most review history and deletes the rest, so
+  every merge goes into a batch for review.
+
+## Phase 6: courses
+
+- Rank candidate courses from the Phase 2 data and start with the most used.
+- Structure: a deck hierarchy for each course, plus `course::chapter::topic` tags.
+- Each course gets an outline, its ordering (new-card position), and an FSRS
+  preset (desired retention 0.85 to 0.88, 5 to 10 new cards a day).
+- Apollo edits the AI-proposed cards before they enter a course.
+
+## Phase 7: daily habit
+
+- FSRS optimised for each preset once there are enough reviews
+- Review Heatmap add-on; session target of 15 minutes or less
+- Check after 30 days: still studying daily, and the daily load is flat or
+  falling
+
+## Open questions
+
+- Whether near-duplicate detection uses embeddings (needs a model or API) or text
+  similarity only. Decide in Phase 5 from what text similarity alone finds.

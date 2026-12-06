@@ -822,7 +822,7 @@ def anki(request: dict[str, Any]) -> dict[str, Any]:
     as_of = request.get("as_of")
 
     # Everything except mutate is a read; say so, so the log stays a log of facts.
-    if cmd not in ("transact", "alter"):
+    if cmd not in ("transact", "alter", "apply"):
         _journal.mark_read()
 
     if cmd in ("query", "search"):
@@ -888,7 +888,10 @@ def anki(request: dict[str, Any]) -> dict[str, Any]:
     if cmd == "speculate":
         from .speculate import speculate
         return speculate(request.get("from", "now"), request.get("ops") or [],
-                         request.get("label", "spec"))
+                         request.get("label", "spec"), request.get("script"))
+    if cmd == "apply":
+        from .speculate import apply
+        return apply(request["base"], request["value"], request.get("script"))
     if cmd == "export":
         return _call(EXPORT_FORMATS, request.get("format", "csv"), request, "export format")
     if cmd == "transact":
@@ -898,7 +901,7 @@ def anki(request: dict[str, Any]) -> dict[str, Any]:
     raise ToolError(
         f"Unknown cmd: {cmd}",
         hint=("query, inspect, analyze, diff, as-of, history, blame, "
-              "speculate, transact, alter, export"),
+              "speculate, apply, transact, alter, export"),
     )
 
 

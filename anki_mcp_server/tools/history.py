@@ -14,6 +14,7 @@ Two restore paths:
 import os
 import shutil
 import subprocess
+import sys
 import time
 
 from . import _journal
@@ -40,10 +41,9 @@ def _snap_root() -> str:
 
 def _reflink(src: str, dst: str) -> None:
     """CoW copy where supported, full copy otherwise."""
-    result = subprocess.run(
-        ["cp", "-a", "--reflink=auto", src, dst],
-        capture_output=True, text=True,
-    )
+    # macOS cp has no --reflink; -c clones on APFS and falls back to a copy.
+    flags = ["-c"] if sys.platform == "darwin" else ["--reflink=auto"]
+    result = subprocess.run(["cp", "-a", *flags, src, dst], capture_output=True, text=True)
     if result.returncode != 0:
         raise ToolError(f"copy failed: {result.stderr.strip()}", hint=f"{src} -> {dst}")
 
