@@ -1,7 +1,7 @@
 # Roadmap: anki-mcp and the collection consolidation
 
 > This is the original design. What is left to do is in
-> `~/Documents/anki/PLAN.md` (since 2026-12-14); progress notes below may be old.
+> the open STUDY issues in defnet (since 2026-12-14); progress notes below may be old.
 
 Goal: turn the live collection (Mac profile `Apollo`, 154,162 notes, 630 decks on
 2026-12-06) into a small set of formal courses built on a few well-designed note
@@ -16,7 +16,7 @@ types, using anki-mcp as the only write path.
 - **Applied without review:** tag and field edits (journal-revert can undo them).
 - **Batched for review:** deletes, note-type merges, schema changes (these force a
   full AnkiWeb upload). A batch is a speculated value plus a one-page summary in
-  `~/Documents/anki/consolidation/batches/`. Nothing in it is applied until Apollo
+  `~/GitHub/cards/history/batches/`. Nothing in it is applied until Apollo
   says yes.
 - **Git:** one commit per finished phase, pushed to `apollonicolson/anki-mcp` main.
 - **Course order:** the downloaded decks are topics Apollo intends to study, so
@@ -50,7 +50,7 @@ tested by speculating on a copy.
 
 ## Phase 2: inventory (read-only, done 2026-12-06)
 
-Output: `~/Documents/anki/consolidation/inventory.md`
+Output: `~/GitHub/cards/history/inventory.md`
 
 - Notes only on fedora (compared by guid)
 - Decks: notes, cards, reviews in the last 90 days, lapse rate
@@ -113,7 +113,7 @@ better note of each group.
 
 Design rules, from Apollo's own notes (Tana via kora `tana-harvest/`; ChatGPT
 "Design Clojure Workbench" 2026-09-17; quotes in
-`~/Documents/anki/consolidation/apollo-learning-design.md`):
+`~/GitHub/cards/research/apollo-learning-design.md`):
 
 - **Deck = course (an activity), one level deep.** "Mapping activities, not
   subjects"; "Directories are pointless."
@@ -162,7 +162,7 @@ Steps:
 
 ### Course priorities (Apollo 2026-12-06/07)
 
-Courses and their sources: `~/Documents/anki/consolidation/subject-map.md`.
+Courses and their sources: `~/GitHub/cards/research/subject-map.md`.
 
 0. Anthems: done 2026-12-07, 119 cards.
 1. Bible and devotion: Cross Prayer and Straight 2 the Heart, ARISE, memorising Bible and Ellen White text, Biblical Hebrew and Greek.
