@@ -1,31 +1,37 @@
-"""Keep the Clojure card runtime in the media folder, where it syncs like a picture.
+"""Keep the card runtimes in the media folder, where they sync like pictures.
 
 cljs/src/study/card.cljs compiles to _clj-card.js. A template that should run
-Clojure ends with LOADER; scripts/clj-templates.py adds it.
+code ends with LOADER; scripts/clj-templates.py adds it. langs/*/build.sh
+make the workers for other languages, which a card loads only when it shows one.
 """
 import os
 
 from .base import col
 
-NAME = "_clj-card.js"
+NAMES = ["_clj-card.js", "_code-worker.js", "_zig-worker.js", "_zigtool.wasm", "_zig.wasm", "_zig-lib.gz", "_zig-rt.o"]
 
 
 def install():
-    """Write the runtime to the media folder if it is missing or out of date."""
-    source = os.path.join(os.path.dirname(os.path.dirname(__file__)), "viewer", "js", NAME)
-    if col() is None or not os.path.isfile(source):
-        return False
-    with open(source, "rb") as f:
-        data = f.read()
-    target = os.path.join(col().media.dir(), NAME)
-    if os.path.isfile(target):
-        with open(target, "rb") as f:
-            if f.read() == data:
-                return False
-        os.remove(target)  # Anki rescans media only when the folder changes, not a file in it
-    with open(target, "wb") as f:
-        f.write(data)
-    return True
+    """Write each runtime file to the media folder if it is missing or out of date. Returns the names written."""
+    if col() is None:
+        return []
+    built = os.path.join(os.path.dirname(os.path.dirname(__file__)), "viewer", "js")
+    written = []
+    for name in NAMES:
+        source, target = os.path.join(built, name), os.path.join(col().media.dir(), name)
+        if not os.path.isfile(source):
+            continue
+        with open(source, "rb") as f:
+            data = f.read()
+        if os.path.isfile(target):
+            with open(target, "rb") as f:
+                if f.read() == data:
+                    continue
+            os.remove(target)  # Anki rescans media only when the folder changes, not a file in it
+        with open(target, "wb") as f:
+            f.write(data)
+        written.append(name)
+    return written
 
 
 try:

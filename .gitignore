@@ -43,3 +43,7 @@ cljs/.cpcache/
 cljs/.shadow-cljs/
 anki_mcp_server/viewer/js/
 cljs/target/
+
+# Compilers for code cards (langs/*/build.sh)
+langs/*/.src/
+langs/*/node_modules/

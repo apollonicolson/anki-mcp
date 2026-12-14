@@ -2,7 +2,7 @@
 # params: types [names], fields {nid: {field: text}} (optional), jvm_only [note ids] (tagged clj::jvm-only: no Run button, the JVM answers differently)
 # Safe to repeat. A card without <pre class="clj"> or <script type="text/clojure"> never loads the runtime.
 import re
-LOADER = ('<script>(function(){if(!document.querySelector(\'pre.clj,.clj-drill,script[type="text/clojure"]\'))return;'
+LOADER = ('<script>(function(){if(!document.querySelector(\'pre.clj,pre.code[data-lang],.clj-drill,script[type="text/clojure"]\'))return;'
           'if(window.CljCard)return CljCard.run();if(window.CljWait)return;window.CljWait=1;'
           'var s=document.createElement("script");s.onerror=function(){window.CljWait=0};'
           's.src="_clj-card.js";document.head.appendChild(s)})()</script>')
@@ -31,6 +31,15 @@ DRILL = """
 .clj-why, .clj-more, .clj-run { font-weight: normal; }
 /* clj-drill end */
 """
+CODE = """
+/* code: other languages */
+pre.code { font: 15px/1.5 ui-monospace, Menlo, monospace; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; background: rgba(127,127,127,.10); border-radius: 6px; padding: .7em .9em; }
+pre.code.clj-result { white-space: pre; overflow-x: auto; }
+@media (max-width: 600px) { pre.code, textarea.clj { font-size: 13px; } }
+.code-problems { font: 13px/1.5 ui-monospace, Menlo, monospace; text-align: left; white-space: pre-wrap; margin: .4em 0; }
+.clj-run + .clj-run { margin-left: .5em; } .clj-run:disabled { opacity: .6; }
+/* code end */
+"""
 done = []
 for name in params["types"]:
     m = col.models.by_name(name)
@@ -55,6 +64,7 @@ for name in params["types"]:
     if "clj-narrow" not in m["css"]:
         m["css"] += NARROW
     m["css"] = re.sub(r"\n/\* clj-drill: .*?(/\* clj-drill end \*/|\Z)\n?", "", m["css"], flags=re.S) + DRILL
+    m["css"] = re.sub(r"\n/\* code: .*?/\* code end \*/\n?", "", m["css"], flags=re.S) + CODE
     col.models.update_dict(m)
     done.append(name)
 jvm = params.get("jvm_only", [])

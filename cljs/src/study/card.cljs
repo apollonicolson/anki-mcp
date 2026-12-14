@@ -11,6 +11,11 @@
                                              {:ask :show :answer :why}; the answer goes into
                                              .clj-drill-answer. The text inside is a fixed
                                              example, shown only if this file does not load.
+  <pre class=\"code\" data-lang=\"zig\"> … </pre> another language, coloured by a worker: its own if it
+                                             can run (langs/zig), else the shared one (langs/code); with data-run it can
+                                             be run, edited and formatted (data-run=\"answer\":
+                                             only on the answer side). data-recorded holds
+                                             {stage out exit by}, replayed until the code is edited.
   In a script: (field \"Name\") is the text of the element with data-field=\"Name\",
   state is an atom, and returning a function re-renders it when state changes."
   (:require [clojure.string :as str]
@@ -23,9 +28,17 @@
 (def token
   #";[^\n]*|\"(?:\\[\s\S]|[^\"\\])*\"?|\\(?:newline|space|tab|return|[\s\S])|[()\[\]{}]|[^\s()\[\]{}\",;]+|[\s,]+")
 
+;; Emacs Lisp: ?x is a character, and only these words are special forms or common macros.
+(def elisp-special
+  (set (str/split "defun defmacro defsubst defvar defvar-local defconst defcustom defgroup defface define-minor-mode define-derived-mode cl-defun cl-defstruct cl-defmethod cl-defgeneric lambda let let* letrec if if-let when when-let unless cond pcase pcase-let case while dolist dotimes progn prog1 prog2 and or setq setq-local setf push pop function quote catch throw unwind-protect condition-case ignore-errors save-excursion save-restriction save-match-data with-current-buffer with-temp-buffer interactive require provide declare named-let cl-loop use-package" #" ")))
+
+(def elisp-token
+  #";[^\n]*|\"(?:\\[\s\S]|[^\"\\])*\"?|\?(?:\\(?:[CMSHsA]-)*\\?[\s\S]|[^\s\\])|[()\[\]]|[^\s()\[\]\",;]+|[\s,]+")
+
 (defn highlight
   "Source text as spans: rainbow brackets, comments, strings, keywords, numbers."
-  [src]
+  ([src] (highlight src token special))
+  ([src token special]
   (let [depth (volatile! 0)
         bracket (fn [t] [:span {:class (str "p" (mod @depth 6))} t])]
     (for [t (re-seq token src)]
@@ -37,7 +50,8 @@
         ":" [:span.t-key t]
         (cond (special t) [:span.t-kw t]
               (re-find #"^[+-]?\d" t) [:span.t-num t]
-              :else t)))))
+              (and (= token elisp-token) (re-find #"^\?." t)) [:span.t-str t]
+              :else t))))))
 
 (defn new-context [state]
   (sci/init {:namespaces {'user {'field (fn [k] (some-> (js/document.querySelector (str "[data-field=\"" k "\"]")) .-textContent str/trim))
@@ -202,6 +216,137 @@
         ;; Leave the fixed example and its answer: they match each other.
         (js/console.error "clj-drill" e)))))
 
+;; ---- other languages, each in a worker of its own
+
+(def runnable "Languages whose worker, _<language>-worker.js, can also run and format." #{"zig"})
+(defn worker-of [lang] (if (runnable lang) lang "code"))
+
+(def workers
+  "Worker name -> {:worker :waiting {id fn}}. Kept while the page lives, which is the whole session
+  on desktop and AnkiDroid's new study screen, so the compiler starts once."
+  (atom {}))
+
+(defn stop! [lang]
+  (when-let [{:keys [worker waiting]} (@workers (worker-of lang))]
+    (.terminate worker)
+    (swap! workers dissoc (worker-of lang))
+    (doseq [f (vals waiting)] (f {:stopped true}))))
+
+(defn worker! [w-name]
+  (or (get-in @workers [w-name :worker])
+      (let [w (js/Worker. (str (js/URL. (str "_" w-name "-worker.js") js/document.baseURI)))]
+        (set! (.-onmessage w)
+              (fn [e]
+                (let [{:keys [id running] :as answer} (js->clj (.-data e) :keywordize-keys true)
+                      f (get-in @workers [w-name :waiting id])]
+                  (when-not running (swap! workers update-in [w-name :waiting] dissoc id))
+                  (when f (f answer)))))
+        (set! (.-onerror w)
+              (fn [_]
+                (let [waiting (get-in @workers [w-name :waiting])]
+                  (swap! workers dissoc w-name)
+                  (doseq [f (vals waiting)] (f {:failed "it did not load"})))))
+        (swap! workers assoc w-name {:worker w :waiting {}})
+        w)))
+
+(def ids (atom 0))
+
+(defn ask!
+  "Call f with the worker's answer. A run also calls it with {:running true} as the program starts."
+  [lang op src f]
+  (try
+    (let [w (worker! (worker-of lang)), id (swap! ids inc)]
+      (swap! workers assoc-in [(worker-of lang) :waiting id] f)
+      (.postMessage w #js {:id id :op op :src src :lang lang}))
+    (catch :default e (f {:failed (ex-message e)}))))
+
+(def time-limit 5000)
+
+(defn run-code! [lang {:keys [src original recorded]} update!]
+  (if (and recorded (= src original))
+    (update! assoc :result recorded)
+    (let [timer (volatile! nil)]
+      (update! assoc :busy "Compiling…" :result nil)
+      (ask! lang "run" src
+            (fn [{:keys [running] :as answer}]
+              (if running
+                (do (update! assoc :busy "Running…")
+                    (vreset! timer (js/setTimeout #(stop! lang) time-limit)))
+                (do (js/clearTimeout @timer)
+                    (update! assoc :busy nil :result (assoc answer :by "on this device")))))))))
+
+(defn colour! [lang src update!]
+  (when-not (= lang "elisp")
+    (ask! lang "highlight" src
+          (fn [{:keys [spans]}] (when spans (update! assoc :spans {:src src :spans spans}))))))
+
+(defn edit! [lang src update!]
+  (update! assoc :src src :result nil)
+  (ask! lang "format" src
+        (fn [{:keys [problems code]}]
+          (when (or problems code)
+            (update! (fn [s] (cond-> s (= src (:src s)) (assoc :problems problems))))))))
+
+(defn code-result [{:keys [stage out exit by stopped failed]}]
+  [:pre.code.clj-result {:data-done "1"}
+   (cond
+     stopped [:span.clj-error "Stopped: it ran for more than " (/ time-limit 1000) " seconds."]
+     failed [:span.clj-error "Could not run here: " failed]
+     :else [:span {:class (when (or (= stage "compile") (not (contains? #{0 nil} exit))) "clj-error")}
+            (if (= "" out) "(no output)" out)])
+   (when (and by (not stopped) (not failed)) [:div.clj-live {:style {:margin-left 0}} by])])
+
+(defn code-view [lang {:keys [src runs live editing spans problems busy result] :as state} update!]
+  [:div
+   (if editing
+     [:textarea.clj {:rows (inc (count (str/split src #"\n" -1)))
+                     :spellcheck false :autocapitalize "off" :autocorrect "off" :autocomplete "off"
+                     :style {:width "100%" :box-sizing "border-box"}
+                     :value src
+                     :replicant/on-mount #(.focus (:replicant/node %))
+                     :on {:input #(edit! lang (.. % -target -value) update!)
+                          :keydown (fn [e]
+                                     (.stopPropagation e)
+                                     (when (and (= "Enter" (.-key e)) (or (.-metaKey e) (.-ctrlKey e)))
+                                       (.preventDefault e)
+                                       (run-code! lang state update!)))}}]
+     [:pre.code {:data-done "1"
+                 :title (when live "Click to edit")
+                 :on (when live {:click #(update! assoc :editing true)})}
+      (cond (= lang "elisp") (highlight src elisp-token elisp-special)
+            (= src (:src spans)) (for [[c text] (:spans spans)] (if c [:span {:class c} text] text))
+            :else src)])
+   (when (and editing problems) [:div.clj-error.code-problems problems])
+   (when runs
+     [:div
+      [:button.clj-run {:disabled (some? busy) :on {:click #(run-code! lang state update!)}} (or busy "Run")]
+      (when editing
+        [:button.clj-run {:on {:click (fn [_]
+                                        (ask! lang "format" src
+                                              (fn [{:keys [code problems]}]
+                                                (if code
+                                                  (do (colour! lang code update!)
+                                                      (update! assoc :src code :problems nil :editing false))
+                                                  (update! assoc :problems problems)))))}}
+         "Format"])
+      (when busy [:button.clj-run {:on {:click #(stop! lang)}} "Stop"])])
+   (when result (code-result result))])
+
+(defn code! [el]
+  (let [src (str/trim (.-textContent el))
+        lang (.getAttribute el "data-lang")
+        recorded (some-> (.getAttribute el "data-recorded") js/JSON.parse (js->clj :keywordize-keys true))
+        live (runnable lang)
+        runs (case (.getAttribute el "data-run")
+               nil false
+               "answer" (some? (js/document.getElementById "answer"))
+               true)
+        state (atom {:src src :original src :recorded recorded
+                     :runs (and runs (or live recorded)) :live (and runs live)})
+        update! (partial swap! state)]
+    (mount! (replace-with-div! el) state #(code-view lang % update!))
+    (colour! lang src update!)))
+
 (defn ^:export run
   "Process the card now on screen."
   []
@@ -221,6 +366,8 @@
         (do (set! (.. el -dataset -done) "1")
             (set! (.-textContent el) "")
             (r/render el [:span (highlight src)])))))
+  (doseq [el (js/document.querySelectorAll "pre.code[data-lang]:not([data-done])")]
+    (code! el))
   (doseq [el (js/document.querySelectorAll ".clj-drill:not([data-done])")]
     (drill! el))
   (doseq [el (js/document.querySelectorAll "script[type='text/clojure']")]

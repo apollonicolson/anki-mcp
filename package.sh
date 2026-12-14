@@ -67,6 +67,10 @@ rm -rf "$WHEELS_DIR"
 echo "=== Compiling ClojureScript ==="
 (cd cljs && clojure -M -m shadow.cljs.devtools.cli release viewer frame card)
 
+echo "=== Building the code card workers ==="
+langs/code/build.sh
+langs/zig/build.sh
+
 echo "=== Creating .ankiaddon package ==="
 cd "$ADDON_DIR"
 zip -r -q "../$OUTPUT" . -x "*.pyc" -x "__pycache__/*" -x ".DS_Store" -x "*.git*"

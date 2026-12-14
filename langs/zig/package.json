@@ -1,0 +1,7 @@
+{
+  "name": "zig-card",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@bjorn3/browser_wasi_shim": "0.4.2" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}
