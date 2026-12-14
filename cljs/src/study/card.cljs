@@ -234,9 +234,19 @@
     (swap! workers dissoc (worker-of lang))
     (doseq [f (vals waiting)] (f {:stopped true}))))
 
+(defn start-worker
+  "Desktop Anki serves media with a policy that forbids scripts and fetches, and a worker takes the policy of the
+  file it starts from. Started from a Blob it takes the card's. home is where it finds its other files."
+  [w-name]
+  (let [file (str (js/URL. (str "_" w-name "-worker.js") js/document.baseURI))
+        url (js/URL.createObjectURL
+             (js/Blob. #js [(str "self.home = " (js/JSON.stringify file) "; importScripts(self.home);")]
+                       #js {:type "text/javascript"}))]
+    (js/Worker. url)))
+
 (defn worker! [w-name]
   (or (get-in @workers [w-name :worker])
-      (let [w (js/Worker. (str (js/URL. (str "_" w-name "-worker.js") js/document.baseURI)))]
+      (let [w (start-worker w-name)]
         (set! (.-onmessage w)
               (fn [e]
                 (let [{:keys [id running] :as answer} (js->clj (.-data e) :keywordize-keys true)
@@ -410,7 +420,9 @@
      (buffer-view b a mark)
      [:div.keys-label "Goal"]
      (buffer-view gb ga nil)
-     [:input.keys-pressed {:value (str/join " " pressed) :inputmode "none" :autocomplete "off" :spellcheck false
+     [:input.keys-pressed {:value (str/join " " pressed) ;; Keeps a phone's keyboard away. On desktop it would make Qt give 1 to 4
+                           ;; and space to the reviewer, which rates the card.
+                           :inputmode (if (pos? js/navigator.maxTouchPoints) "none" "text") :autocomplete "off" :spellcheck false
                            :placeholder "Press keys"
                            :on {:input (fn [e] (set! (.. e -target -value) (str/join " " pressed)))
                                 :keydown (fn [e]

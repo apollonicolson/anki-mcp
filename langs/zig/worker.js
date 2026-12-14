@@ -7,7 +7,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const once = f => { let p; return () => p ??= f().catch(e => { p = undefined; throw e }) };
 
 async function get(name) {
-  const r = await fetch(new URL(name, self.location.href));
+  const r = await fetch(new URL(name, self.home || self.location.href));
   if (!r.ok) throw Error(name + ": " + r.status);
   return r.arrayBuffer();
 }

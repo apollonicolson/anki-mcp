@@ -46,7 +46,7 @@ pre.keys { text-align: left; }
 .keys-done { color: #1a7f37; font-weight: bold; } .nightMode .keys-done, .night_mode .keys-done { color: #7ee787; } .keys-ran { color: initial; color: inherit; font-weight: normal; }
 .keys-board div { display: flex; gap: 4px; margin: 4px 0; } .key { flex: 1; min-width: 0; font: 14px ui-monospace, Menlo, monospace; color: inherit; background: rgba(127,127,127,.18); border: 0; border-radius: 5px; padding: .6em 0; cursor: pointer; }
 .key-on { background: #0969da; color: #fff; }
-@media (hover: hover) and (pointer: fine) { .keys-board div:not(:last-child) { display: none; } .keys-board .key { flex: none; padding: .4em 1em; } }
+:is(.isMac, .isWin, .isLin) .keys-board div:not(:last-child) { display: none; } :is(.isMac, .isWin, .isLin) .key { flex: none; padding: .4em 1em; }
 /* code end */
 """
 done = []

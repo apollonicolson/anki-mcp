@@ -164,6 +164,103 @@ def gui_play_audio(side: str = "question"):
     return {"playing": False, "error": "Not in review"}
 
 
+def gui_check_card(card_id: int, side: str = "question", steps: list = None, width: int = 700, height: int = 900):
+    """Show a card as the reviewer does, in a window of its own, and act on it. Nothing is rated or saved.
+
+    steps: {"click": css selector, "nth": 0}, {"text": "abc"}, {"key": "D", "mods": ["ctrl", "alt", "shift", "cmd"]},
+    {"side": "answer"}, {"wait": seconds}, {"shot": path}. Stand-ins for the reviewer's shortcuts (space,
+    return, 1 to 4, e) report the keys a review would have taken from the card; for that, Anki must be the front app.
+    """
+    from aqt import gui_hooks, mw
+    from PyQt6.QtTest import QTest
+    from aqt.qt import QDialog, QEventLoop, QKeySequence, QShortcut, Qt, QTimer, QVBoxLayout
+    from aqt.theme import theme_manager
+    from aqt.webview import AnkiWebView
+    import json
+
+    def pause(seconds):
+        loop = QEventLoop()
+        QTimer.singleShot(int(seconds * 1000), loop.quit)
+        loop.exec()
+
+    def js(code, timeout=10):
+        loop, out = QEventLoop(), []
+        web.page().runJavaScript(code, lambda v: (out.append(v), loop.quit()))
+        QTimer.singleShot(timeout * 1000, loop.quit)
+        loop.exec()
+        return out[0] if out else None
+
+    card = col().get_card(card_id)
+    window = QDialog(mw)
+    window.setWindowTitle("Card check")
+    window.resize(width, height)
+    web = AnkiWebView(window)
+    box = QVBoxLayout(window)
+    box.setContentsMargins(0, 0, 0, 0)
+    box.addWidget(web)
+    taken, log = [], []
+    for k in ["Space", "Return", "1", "2", "3", "4", "e"]:
+        QShortcut(QKeySequence(k), window, activated=lambda k=k: taken.append(k))
+
+    def show(which):
+        text = card.question() if which == "question" else card.answer()
+        text = mw.prepare_card_text_for_display(text)
+        text = gui_hooks.card_will_show(text, card, "reviewQuestion" if which == "question" else "reviewAnswer")
+        body = theme_manager.body_classes_for_card_ord(card.ord)
+        js(f"_showQuestion({json.dumps(text)}, '', {json.dumps(body)}); 1" if which == "question"
+           else f"_showAnswer({json.dumps(text)}, {json.dumps(body)}); 1")
+        pause(1)
+
+    def press(key, mods=(), text=""):
+        flags = Qt.KeyboardModifier.NoModifier
+        mac = {"ctrl": Qt.KeyboardModifier.MetaModifier, "cmd": Qt.KeyboardModifier.ControlModifier,
+               "alt": Qt.KeyboardModifier.AltModifier, "shift": Qt.KeyboardModifier.ShiftModifier}
+        for m in mods:
+            flags |= mac[m]
+        # QTest offers the key to shortcuts first, as a real key press does
+        QTest.keyClick(web.focusProxy() or web, text if text and not flags else key, flags)
+        pause(0.1)
+
+    named = {"Return": ("Key_Return", "\r"), "Space": ("Key_Space", " "), "Backspace": ("Key_Backspace", "")}
+    try:
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        web.stdHtml(mw.reviewer.revHtml(), css=["css/reviewer.css"],
+                    js=["js/mathjax.js", "js/vendor/mathjax/tex-chtml-full.js", "js/reviewer.js"], context=mw.reviewer)
+        pause(1)
+        show("question")
+        if side == "answer":
+            show("answer")
+        web.setFocus()
+        active = window.isActiveWindow()  # Qt offers keys to shortcuts only then
+        for step in steps or []:
+            if "click" in step:
+                log.append(js(f"""(()=>{{const e=document.querySelectorAll({json.dumps(step["click"])})[{int(step.get("nth", 0))}];
+                    if(!e) return "not found"; e.focus(); e.click(); return "clicked "+(e.textContent||e.tagName).slice(0,40)}})()"""))
+            elif "text" in step:
+                for c in step["text"]:
+                    press(Qt.Key(ord(c.upper())), ["shift"] if c.isupper() else [], c)
+            elif "key" in step:
+                k, t = named.get(step["key"], (None, None))
+                mods = step.get("mods", [])
+                plain = not set(mods) & {"ctrl", "cmd"}
+                press(getattr(Qt.Key, k) if k else Qt.Key(ord(step["key"].upper())), mods,
+                      (t if k else step["key"]) if plain else "")
+            elif "side" in step:
+                show(step["side"])
+            elif "wait" in step:
+                pause(min(float(step["wait"]), 20))
+            elif "shot" in step:
+                log.append(web.grab().save(step["shot"]))
+        page = js("document.getElementById('qa').innerText")
+        return {"page": page, "steps": log, "taken_by_review": taken if active else "unknown: Anki was not the front app"}
+    finally:
+        web.cleanup()
+        window.close()
+        window.deleteLater()
+
+
 # One tool, one enum. These are UI actions, not data operations - they cannot be
 # dry-run or reverted, so they keep an explicit verb and stay out of the journal.
 GUI_ACTIONS = {
@@ -185,6 +282,7 @@ GUI_ACTIONS = {
     "exit-anki": gui_exit_anki,
     "check-database": gui_check_database,
     "play-audio": gui_play_audio,
+    "check-card": gui_check_card,
 }
 
 

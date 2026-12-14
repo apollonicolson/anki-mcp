@@ -5,7 +5,7 @@ import card from "./card.el";
 import index from "./.src/temacs.core.files.json";
 
 async function get(name) {
-  const r = await fetch(new URL(name, self.location.href));
+  const r = await fetch(new URL(name, self.home || self.location.href));
   if (!r.ok) throw Error(name + ": " + r.status);
   const b = await r.arrayBuffer(), h = new Uint8Array(b, 0, 2);
   if (h[0] !== 0x1f || h[1] !== 0x8b) return new Uint8Array(b); // some servers unpack it on the way
@@ -24,7 +24,7 @@ const start = () => emacs ??= (async () => {
       printErr() {}, onAbort: e => reject(Error(e)), onRuntimeInitialized: resolve,
       preRun: [() => Object.assign(ENV, { HOME: "/home/user", USER: "user", LANG: "C", LC_ALL: "C" })],
     };
-    importScripts(new URL("_emacs.js", self.location.href).href);
+    importScripts(new URL("_emacs.js", self.home || self.location.href).href);
   });
   const { FS } = self.Module;
   WasmacsEvalFiles.installFiles({ FS, index, read: WasmacsEvalFiles.containerReader(index.container, (_, from, to) => lisp.subarray(from, to)) });
