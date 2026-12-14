@@ -1,0 +1,45 @@
+# Let note types run Clojure: add the loader for _clj-card.js and the code colours.
+# params: types [names], jvm_only [note ids] (tagged clj::jvm-only: no Run button, the JVM answers differently)
+# Safe to repeat. A card without <pre class="clj"> or <script type="text/clojure"> never loads the runtime.
+import re
+LOADER = ('<script>(function(){if(!document.querySelector(\'pre.clj,script[type="text/clojure"]\'))return;'
+          'if(window.CljCard)return CljCard.run();var s=document.createElement("script");'
+          's.src="_clj-card.js";document.head.appendChild(s)})()</script>')
+CSS = """
+/* clj: code colours and the Run button */
+.t-str { color: #0a3069; } .t-cmt { color: #6e7781; } .t-kw { color: #cf222e; } .t-key { color: #953800; } .t-num { color: #0550ae; }
+.p0 { color: #7d4dff; } .p1 { color: #1a7f37; } .p2 { color: #bf3989; } .p3 { color: #9a6700; } .p4 { color: #0969da; } .p5 { color: #cf222e; }
+.nightMode .t-str, .night_mode .t-str { color: #a5d6ff; } .nightMode .t-cmt, .night_mode .t-cmt { color: #8b949e; }
+.nightMode .t-kw, .night_mode .t-kw { color: #ff7b72; } .nightMode .t-key, .night_mode .t-key { color: #ffa657; } .nightMode .t-num, .night_mode .t-num { color: #79c0ff; }
+.nightMode .p0, .night_mode .p0 { color: #d2a8ff; } .nightMode .p1, .night_mode .p1 { color: #7ee787; } .nightMode .p2, .night_mode .p2 { color: #ff9bce; }
+.nightMode .p3, .night_mode .p3 { color: #e3b341; } .nightMode .p4, .night_mode .p4 { color: #79c0ff; } .nightMode .p5, .night_mode .p5 { color: #ff7b72; }
+"""
+RUN_CSS = """
+/* clj-run */
+textarea.clj { font: 15px/1.5 ui-monospace, Menlo, monospace; color: inherit; background: rgba(127,127,127,.10); border: 0; border-radius: 6px; padding: .7em .9em; }
+.clj-run { font: inherit; font-size: .8em; color: inherit; background: rgba(127,127,127,.18); border: 0; border-radius: 6px; padding: .4em 1.1em; cursor: pointer; }
+.clj-error { color: #cf222e; } .nightMode .clj-error, .night_mode .clj-error { color: #ff7b72; }
+"""
+done = []
+for name in params["types"]:
+    m = col.models.by_name(name)
+    for t in m["tmpls"]:
+        for side in ("qfmt", "afmt"):
+            s = t[side]
+            if name == "CLJ Eval":
+                s = re.sub(r"<script>\s*\(function \(\) \{\s*var SPECIAL.*?</script>", "", s, flags=re.S)
+            if side == "afmt" and name == "CLJ Eval":
+                s = s.replace('<pre class="clj">{{Code}}</pre>', '<pre class="clj" data-run="{{Tags}}">{{Code}}</pre>')
+            if "_clj-card.js" not in s:
+                s = s.rstrip() + "\n" + LOADER
+            t[side] = s
+    if ".t-str" not in m["css"]:
+        m["css"] += CSS
+    if "clj-run" not in m["css"]:
+        m["css"] += RUN_CSS
+    col.models.update_dict(m)
+    done.append(name)
+jvm = params.get("jvm_only", [])
+if jvm:
+    col.tags.bulk_add(jvm, "clj::jvm-only")
+result = {"types": done, "jvm_only": len(jvm)}

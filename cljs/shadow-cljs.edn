@@ -1,0 +1,14 @@
+{:deps true
+ :builds
+ {:viewer {:target :browser
+           :output-dir "../anki_mcp_server/viewer/js" :asset-path "/view/js"
+           :modules {:viewer {:init-fn study.viewer/init}}}
+  :frame {:target :browser
+          :output-dir "../anki_mcp_server/viewer/js" :asset-path "/view/js"
+          :modules {:frame {:init-fn study.frame/init}}}
+  ;; Copied into the media folder, so the name keeps the underscore Anki needs.
+  :card {:target :browser
+         :output-dir "../anki_mcp_server/viewer/js"
+         :modules {:_clj-card {:init-fn study.card/init}}}
+  ;; Node: what the card runtime prints for each source in a JSON file.
+  :check {:target :node-script :output-to "target/check.js" :main study.check/main}}}

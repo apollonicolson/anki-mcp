@@ -37,3 +37,9 @@ Desktop.ini
 
 # Anki writes per-install state beside the add-on
 anki_mcp_server/meta.json
+
+# ClojureScript build (cljs/, see package.sh)
+cljs/.cpcache/
+cljs/.shadow-cljs/
+anki_mcp_server/viewer/js/
+cljs/target/

@@ -88,6 +88,13 @@ def _on_profile_opened() -> None:
 
     _connection_manager = ConnectionManager(config)
 
+    from .tools.clj import install as install_card_runtime
+
+    try:
+        install_card_runtime()
+    except Exception as e:
+        print(f"AnkiMCP Server: card runtime not installed: {e}")
+
     # Auto-connect if enabled
     if config.auto_connect_on_startup:
         valid, error = config.is_valid_for_mode()

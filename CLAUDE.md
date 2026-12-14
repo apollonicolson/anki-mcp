@@ -226,6 +226,16 @@ Only `CORE_TOOLS` (`tools/base.py`) are advertised unless config `legacy_tools` 
 - `anki {cmd:"view", query, id, at, mode}` returns a link. `at` takes a snapshot or a speculated value, so a batch can be looked at before `apply`; the query `changed` lists what differs from the live collection. `mode` is `list`, `cards` or `types`.
 - Shared cards can carry scripts, so `/view/card` is served with a CSP `sandbox` and no `connect-src`. Keep it that way: without it a card could call the MCP endpoint on the same port.
 
+### ClojureScript (`cljs/`)
+
+Three bundles, built into `viewer/js/` (ignored by git) with `cd cljs && clojure -M -m shadow.cljs.devtools.cli release viewer frame card`; `package.sh` runs it.
+
+- `viewer`: the `/view` page, in Replicant. `frame`: audio, maths and height inside each card frame.
+- `card`: SCI for Anki cards. `tools/clj.py` copies it to the media folder as `_clj-card.js`, so it syncs and runs on phones as plain JavaScript. Note types get its loader from `scripts/clj-templates.py` (now QA, Cloze Note, CLJ Eval).
+  - `<pre class="clj">` is highlighted; with `data-run` it also gets Run and can be edited. The tag `clj::jvm-only` removes Run where ClojureScript answers differently from the JVM.
+  - `<script type="text/clojure">` in a field or template is evaluated. Returned hiccup is rendered; a returned function is rendered again whenever the atom `state` changes.
+  - `release check && node target/check.js sources.json` prints what each source evaluates to, for comparing with a card's printed answer.
+
 ### DNS Rebinding Protection
 
 Enabled in `mcp_server.py`: only loopback Host/Origin values pass. A tunnel hostname (Cloudflare, ngrok) goes in the add-on config key `allowed_hosts`.

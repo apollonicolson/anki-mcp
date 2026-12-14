@@ -1,0 +1,127 @@
+(ns study.card
+  "Clojure in Anki cards. Loaded by a template as the media file _clj-card.js.
+
+  <script type=\"text/clojure\"> … </script>  evaluated in SCI; hiccup it returns is
+                                             rendered in its place.
+  <pre class=\"clj\"> … </pre>                highlighted; with data-run it gets a Run
+                                             button and can be edited.
+  In a script: (field \"Name\") is the text of the element with data-field=\"Name\",
+  state is an atom, and returning a function re-renders it when state changes."
+  (:require [clojure.string :as str]
+            [replicant.dom :as r]
+            [sci.core :as sci]))
+
+(def special
+  (set (str/split "def defn defn- defmacro defmulti defmethod defprotocol defrecord deftype defonce let letfn if if-not if-let if-some when when-not when-let when-some cond condp case do doseq dotimes for loop recur fn quote var throw try catch finally new set! ns require import in-ns and or not lazy-seq binding declare" #" ")))
+
+(def token
+  #";[^\n]*|\"(?:\\[\s\S]|[^\"\\])*\"?|\\(?:newline|space|tab|return|[\s\S])|[()\[\]{}]|[^\s()\[\]{}\",;]+|[\s,]+")
+
+(defn highlight
+  "Source text as spans: rainbow brackets, comments, strings, keywords, numbers."
+  [src]
+  (let [depth (volatile! 0)
+        bracket (fn [t] [:span {:class (str "p" (mod @depth 6))} t])]
+    (for [t (re-seq token src)]
+      (case (first t)
+        ("(" "[" "{") (let [s (bracket t)] (vswap! depth inc) s)
+        (")" "]" "}") (do (vswap! depth #(max 0 (dec %))) (bracket t))
+        ";" [:span.t-cmt t]
+        "\"" [:span.t-str t]
+        ":" [:span.t-key t]
+        (cond (special t) [:span.t-kw t]
+              (re-find #"^[+-]?\d" t) [:span.t-num t]
+              :else t)))))
+
+(defn new-context [state]
+  (sci/init {:namespaces {'user {'field (fn [k] (some-> (js/document.querySelector (str "[data-field=\"" k "\"]")) .-textContent str/trim))
+                                 'state state}}
+             :classes {'js js/globalThis :allow :all}}))
+
+(defn printed [ctx v]
+  ((sci/eval-form ctx '(fn [v] (pr-str v))) v))
+
+(defn run-source
+  "Evaluate every form. Returns [{:form text, :value text} or {:form text, :error text}], stopping at an error."
+  [src]
+  (let [ctx (new-context (atom nil))
+        reader (sci/source-reader src)]
+    (loop [acc []]
+      (let [out (volatile! "")
+            step (try
+                   (let [[form text] (sci/parse-next+string ctx reader)]
+                     (if (= form ::sci/eof)
+                       :done
+                       (try
+                         (let [v (sci/binding [sci/print-fn #(vswap! out str %)
+                                               sci/print-length 50]
+                                   (printed ctx (sci/eval-form ctx form)))]
+                           {:form (str/trim text) :out @out :value v})
+                         (catch :default e {:form (str/trim text) :out @out :error (ex-message e)}))))
+                   (catch :default e {:form "" :error (ex-message e)}))]
+        (cond (= step :done) acc
+              (:error step) (conj acc step)
+              :else (recur (conj acc step)))))))
+
+(defn runner [{:keys [src editing results]} update!]
+  (let [run! #(update! assoc :results (run-source %))]
+    [:div
+     (if editing
+       [:textarea.clj {:rows (inc (count (str/split-lines src)))
+                       :spellcheck false
+                       :style {:width "100%" :box-sizing "border-box"}
+                       :replicant/on-mount #(.focus (:replicant/node %))
+                       :on {:input #(update! assoc :src (.. % -target -value))
+                            :keydown (fn [e]
+                                       (.stopPropagation e)
+                                       (when (and (= "Enter" (.-key e)) (or (.-metaKey e) (.-ctrlKey e)))
+                                         (.preventDefault e)
+                                         (run! (.. e -target -value))))}}
+        src]
+       [:pre.clj {:data-done "1" :title "Click to edit" :on {:click #(update! assoc :editing true)}} (highlight src)])
+     [:button.clj-run {:on {:click #(run! src)}} "Run"]
+     (when results
+       [:pre.clj.clj-result {:data-done "1"}
+        (interpose "\n"
+                   (for [{:keys [form out value error]} results]
+                     [:span (highlight form) "\n"
+                      (when (seq out) [:span.t-str (str/trim-newline out) "\n"])
+                      (if error [:span.clj-error ";; " error] [:span.t-cmt ";;=> " value])
+                      "\n"]))])]))
+
+(defn mount!
+  "Render (view value) into el now and whenever the atom changes."
+  [el state view]
+  (letfn [(draw [] (r/render el (view @state)))]
+    (add-watch state ::draw (fn [_ _ _ _] (draw)))
+    (draw)))
+
+(defn replace-with-div! [el]
+  (let [div (js/document.createElement "div")]
+    (.replaceWith el div)
+    div))
+
+(defn ^:export run
+  "Process the card now on screen."
+  []
+  (doseq [el (js/document.querySelectorAll "pre.clj:not([data-done])")]
+    (let [src (.-textContent el)]
+      (if (and (.hasAttribute el "data-run")
+               (not (str/includes? (.getAttribute el "data-run") "jvm-only")))
+        (let [state (atom {:src src})]
+          (mount! (replace-with-div! el) state (fn [s] (runner s (partial swap! state)))))
+        (do (set! (.. el -dataset -done) "1")
+            (set! (.-textContent el) "")
+            (r/render el [:span (highlight src)])))))
+  (doseq [el (js/document.querySelectorAll "script[type='text/clojure']")]
+    (let [src (.-textContent el), div (replace-with-div! el), state (atom nil)]
+      (try
+        (let [v (sci/eval-string* (new-context state) src)]
+          (cond (fn? v) (mount! div state (fn [_] (v)))
+                (vector? v) (r/render div v)))
+        (catch :default e
+          (r/render div [:pre.clj-error (ex-message e)]))))))
+
+(defn init []
+  (set! js/globalThis.CljCard #js {:run run})
+  (run))

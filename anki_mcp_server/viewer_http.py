@@ -27,13 +27,8 @@ CARD = """<!doctype html><html class="{night_html}"><head><meta charset="utf-8">
 <script src="/view/anki/js/mathjax.js"></script>
 <script>MathJax.loader.paths.mathjax="/view/anki/js/vendor/mathjax";</script>
 <script src="/view/anki/js/vendor/mathjax/tex-chtml-full.js"></script>
-<script>
-addEventListener("click",function(e){{var a=e.target.closest("[data-sound]");if(a){{e.preventDefault();new Audio(encodeURIComponent(a.dataset.sound)).play()}}}});
-addEventListener("keydown",function(e){{if(!/INPUT|TEXTAREA/.test(e.target.tagName))parent.postMessage({{key:e.key}},"*")}});
-function size(){{parent.postMessage({{card:{cid},side:"{side}",height:document.getElementById("qa").getBoundingClientRect().bottom+scrollY+45}},"*")}}
-MathJax.startup.promise.then(function(){{return MathJax.typesetPromise([document.getElementById("qa")])}}).then(size,size);
-new ResizeObserver(size).observe(document.getElementById("qa"));
-</script></body></html>"""
+<script src="/view/js/frame.js"></script>
+</body></html>"""
 
 
 def _refused(request, write=False):
@@ -53,7 +48,7 @@ def _file(root, name, request):
     path = os.path.realpath(os.path.join(root, name))
     if not path.startswith(os.path.realpath(root) + os.sep) or not os.path.isfile(path):
         return Response("not found", 404)
-    headers = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"}
+    headers = {"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"}
     if path.lower().endswith(FONTS):
         headers["Access-Control-Allow-Origin"] = "null"  # fonts need CORS, and card frames have no origin
     return FileResponse(path, media_type=mimetypes.guess_type(path)[0] or "application/octet-stream", headers=headers)
@@ -95,7 +90,7 @@ def install(app, call_main_thread):
         csp = (f"sandbox allow-scripts; default-src 'none'; script-src {here} 'unsafe-inline' 'unsafe-eval'; "
                f"style-src {here} 'unsafe-inline' https:; font-src {here} data: https:; "
                f"img-src {here} data: blob: https:; media-src {here} data: https:; base-uri {here}")
-        return HTMLResponse(CARD.format(body=r["body"], n=r["ord"] + 1, cid=int(p["id"]), side=side,
+        return HTMLResponse(CARD.format(body=r["body"], n=r["ord"] + 1,
                                         night_html="night-mode" if night else "",
                                         night_body="nightMode night_mode" if night else ""),
                             headers={"Content-Security-Policy": csp, "Cache-Control": "no-store"})
@@ -114,6 +109,9 @@ def install(app, call_main_thread):
         from aqt.utils import aqt_data_path
         return await run_in_threadpool(_file, str(aqt_data_path() / "web"), request.path_params["name"], request)
 
+    async def js(request):
+        return _media_refused(request) or _file(os.path.join(os.path.dirname(PAGE), "js"), request.path_params["name"], request)
+
     def _media_refused(request):
         # A card frame sends "Origin: null" for fonts; nothing here is readable without the CORS header.
         return None if request.url.hostname in LOOPBACK else Response("loopback only", 403)
@@ -123,5 +121,6 @@ def install(app, call_main_thread):
 
     routes = [Route("/view", slash), Route("/view/", page), Route("/view/card", card),
               Route("/view/api/{op}", api, methods=["GET", "POST"]),
-              Route("/view/media/{name:path}", media), Route("/view/anki/{name:path}", anki)]
+              Route("/view/media/{name:path}", media), Route("/view/anki/{name:path}", anki),
+              Route("/view/js/{name}", js)]
     app.router.routes[:] = routes + [r for r in app.router.routes if not getattr(r, "path", "").startswith("/view")]

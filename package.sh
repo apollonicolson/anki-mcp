@@ -64,6 +64,9 @@ find "$VENDOR_DIR" -type f -name "*.pyc" -delete 2>/dev/null || true
 # Clean up wheels directory
 rm -rf "$WHEELS_DIR"
 
+echo "=== Compiling ClojureScript ==="
+(cd cljs && clojure -M -m shadow.cljs.devtools.cli release viewer frame card)
+
 echo "=== Creating .ankiaddon package ==="
 cd "$ADDON_DIR"
 zip -r -q "../$OUTPUT" . -x "*.pyc" -x "__pycache__/*" -x ".DS_Store" -x "*.git*"
