@@ -1,10 +1,11 @@
 # Turn loose decks into one course deck. Reversible: nothing is deleted, repeats are suspended and tagged.
-# params: file (JSON: units {nid: unit}, tags {nid: [tag]}, retire {nid: [tag]}), deck, sources [deck], course, order [unit]
+# params: file (JSON: units {nid: unit}, tags {nid: [tag]}, retire {nid: [tag]}, fields {nid: {field: text}}), deck, sources [deck], course, order [unit]
 # Cards move to `deck`; new cards are numbered by unit, then source deck, then topic tag, then old position.
 import collections, json
 p = json.load(open(params["file"]))
 order, sources = params["order"], params["sources"]
-did = col.decks.id(params["deck"])
+did = col.decks.id(params["deck"])  # takes over the limits of the first source deck
+col.decks.set_config_id_for_deck_dict(col.decks.get(did), col.decks.by_name(sources[0])["conf"])
 src = {col.decks.id_for_name(s): i for i, s in enumerate(sources)}
 cards = [col.get_card(c) for s in sources for c in col.find_cards(f'"deck:{s}"')]
 rank = {}
@@ -21,6 +22,11 @@ for key in ("tags", "retire"):
     for n, ts in p.get(key, {}).items():
         for t in ts:
             by_tag[t].append(int(n))
+for i, fs in p.get("fields", {}).items():
+    n = col.get_note(int(i))
+    for k, v in fs.items():
+        n[k] = v
+    col.update_note(n)
 for t, ns in by_tag.items():
     col.tags.bulk_add(ns, t)
 col.set_deck([c.id for c in cards], did)
@@ -31,5 +37,5 @@ for i, c in enumerate(new):
 col.update_cards(new)
 empty = [s for s in sources if col.decks.id_for_name(s) and not col.find_cards(f'"deck:{s}"')]
 col.decks.remove([col.decks.id_for_name(s) for s in empty])
-result = {"notes": len(nids), "cards": len(cards), "retired": len(p.get("retire", {})),
-          "units": dict(collections.Counter(p["units"][str(n)] for n in nids)), "decks_removed": empty}
+result = {"notes": len(nids), "cards": len(cards), "retired": len(p.get("retire", {})), "fixed": len(p.get("fields", {})),
+          "units": dict(collections.Counter(p["units"][str(n)] for n in nids)), "decks_removed": empty, "new_per_day": col.decks.config_dict_for_deck_id(did)["new"]["perDay"]}
