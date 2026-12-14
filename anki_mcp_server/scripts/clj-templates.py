@@ -2,7 +2,7 @@
 # params: types [names], fields {nid: {field: text}} (optional), jvm_only [note ids] (tagged clj::jvm-only: no Run button, the JVM answers differently)
 # Safe to repeat. A card without <pre class="clj"> or <script type="text/clojure"> never loads the runtime.
 import re
-LOADER = ('<script>(function(){if(!document.querySelector(\'pre.clj,pre.code[data-lang],.clj-drill,script[type="text/clojure"]\'))return;'
+LOADER = ('<script>(function(){if(!document.querySelector(\'pre.clj,pre.code[data-lang],pre.keys,.clj-drill,script[type="text/clojure"]\'))return;'
           'if(window.CljCard)return CljCard.run();if(window.CljWait)return;window.CljWait=1;'
           'var s=document.createElement("script");s.onerror=function(){window.CljWait=0};'
           's.src="_clj-card.js";document.head.appendChild(s)})()</script>')
@@ -38,6 +38,15 @@ pre.code.clj-result { white-space: pre; overflow-x: auto; }
 @media (max-width: 600px) { pre.code, textarea.clj { font-size: 13px; } }
 .code-problems { font: 13px/1.5 ui-monospace, Menlo, monospace; text-align: left; white-space: pre-wrap; margin: .4em 0; }
 .clj-run + .clj-run { margin-left: .5em; } .clj-run:disabled { opacity: .6; }
+pre.keys { text-align: left; }
+.cursor { background: #e3b341; color: #000; } .region { background: rgba(80,140,255,.35); }
+.keys-card { text-align: left; } .keys-card .keys-buffer { margin: .4em 0; min-height: 1.5em; }
+.keys-label, .keys-ran { font-size: .75em; opacity: .7; } .keys-ran { white-space: pre; font-family: ui-monospace, Menlo, monospace; }
+.keys-pressed { width: 100%; box-sizing: border-box; font: 15px/1.5 ui-monospace, Menlo, monospace; color: inherit; background: none; border: 0; border-bottom: 2px solid rgba(127,127,127,.4); border-radius: 0; padding: .4em .2em; margin: .5em 0; }
+.keys-done { color: #1a7f37; font-weight: bold; } .nightMode .keys-done, .night_mode .keys-done { color: #7ee787; } .keys-ran { color: initial; color: inherit; font-weight: normal; }
+.keys-board div { display: flex; gap: 4px; margin: 4px 0; } .key { flex: 1; min-width: 0; font: 14px ui-monospace, Menlo, monospace; color: inherit; background: rgba(127,127,127,.18); border: 0; border-radius: 5px; padding: .6em 0; cursor: pointer; }
+.key-on { background: #0969da; color: #fff; }
+@media (hover: hover) and (pointer: fine) { .keys-board div:not(:last-child) { display: none; } .keys-board .key { flex: none; padding: .4em 1em; } }
 /* code end */
 """
 done = []

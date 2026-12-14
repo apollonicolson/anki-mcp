@@ -70,6 +70,7 @@ echo "=== Compiling ClojureScript ==="
 echo "=== Building the code card workers ==="
 langs/code/build.sh
 langs/zig/build.sh
+langs/elisp/build.sh
 
 echo "=== Creating .ankiaddon package ==="
 cd "$ADDON_DIR"

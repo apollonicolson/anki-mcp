@@ -8,7 +8,8 @@ import os
 
 from .base import col
 
-NAMES = ["_clj-card.js", "_code-worker.js", "_zig-worker.js", "_zigtool.wasm", "_zig.wasm", "_zig-lib.gz", "_zig-rt.o"]
+NAMES = ["_clj-card.js", "_code-worker.js", "_zig-worker.js", "_zigtool.wasm", "_zig.wasm", "_zig-lib.gz", "_zig-rt.o",
+         "_elisp-worker.js", "_emacs.js", "_emacs.wasm.gz", "_emacs.pdmp.gz", "_emacs-lisp.gz"]
 
 
 def install():

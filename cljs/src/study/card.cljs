@@ -16,6 +16,8 @@
                                              be run, edited and formatted (data-run=\"answer\":
                                              only on the answer side). data-recorded holds
                                              {stage out exit by}, replayed until the code is edited.
+  <pre class=\"keys\" data-goal=\"…\">one| two</pre> Emacs keys to press until the buffer is the goal. | is
+                                             point; data-mode is the major mode. Any keys will do.
   In a script: (field \"Name\") is the text of the element with data-field=\"Name\",
   state is an atom, and returning a function re-renders it when state changes."
   (:require [clojure.string :as str]
@@ -218,7 +220,7 @@
 
 ;; ---- other languages, each in a worker of its own
 
-(def runnable "Languages whose worker, _<language>-worker.js, can also run and format." #{"zig"})
+(def runnable "Languages whose worker, _<language>-worker.js, can also run and format." #{"zig" "elisp"})
 (defn worker-of [lang] (if (runnable lang) lang "code"))
 
 (def workers
@@ -252,12 +254,13 @@
 (def ids (atom 0))
 
 (defn ask!
-  "Call f with the worker's answer. A run also calls it with {:running true} as the program starts."
+  "Call f with the worker's answer. A run also calls it with {:running true} as the program starts.
+  src is the source, or a map of what the op needs."
   [lang op src f]
   (try
     (let [w (worker! (worker-of lang)), id (swap! ids inc)]
       (swap! workers assoc-in [(worker-of lang) :waiting id] f)
-      (.postMessage w #js {:id id :op op :src src :lang lang}))
+      (.postMessage w (clj->js (merge {:id id :op op :lang lang} (if (map? src) src {:src src})))))
     (catch :default e (f {:failed (ex-message e)}))))
 
 (def time-limit 5000)
@@ -347,6 +350,93 @@
     (mount! (replace-with-div! el) state #(code-view lang % update!))
     (colour! lang src update!)))
 
+;; ---- Emacs keys
+
+(defn buffer-view
+  "Text with point drawn as a block on the character after it, as Emacs does, and the region shaded."
+  [before after mark]
+  (let [point (count before)
+        [from to] (sort [point (if mark (dec mark) point)])
+        text (str before after)
+        c (get text point)
+        shade (fn [a b] (when (< a b) [:span (when (and mark (<= from a) (<= b to)) {:class "region"}) (subs text a b)]))]
+    [:pre.code.keys-buffer {:data-done "1"}
+     (shade 0 from) (when (< from point) (shade from point))
+     [:span.cursor (if (contains? #{nil "\n"} c) " " c)] (when (= "\n" c) "\n")
+     (let [next (min (count text) (inc point))]
+       (list (when (< next to) (shade next to)) (shade (max next to) (count text))))]))
+
+(defn marked [text]
+  (let [i (str/index-of text "|")] [(subs text 0 i) (subs text (inc i))]))
+
+(defn press!
+  "Replay every key from the start: Emacs takes about a millisecond, and undoing a key is then just dropping it."
+  [{:keys [text mode]} pressed update!]
+  (update! assoc :pressed pressed :mods #{})
+  (if (empty? pressed)
+    (update! dissoc :result)
+    (let [timer (volatile! nil)]
+      (update! assoc :busy true)
+      (ask! "elisp" "keys" {:text text :mode mode :keys (str/join " " pressed)}
+            (fn [{:keys [running] :as answer}]
+              (if running
+                (vreset! timer (js/setTimeout #(stop! "elisp") time-limit))
+                (do (js/clearTimeout @timer)
+                    (update! (fn [s] (cond-> (dissoc s :busy) (= pressed (:pressed s)) (assoc :result answer)))))))))))
+
+(defn event-key
+  "A browser key event as Emacs writes it. Option changes the letter on a Mac, so the key's place is used then."
+  [e]
+  (let [k (.-key e), code (.-code e)
+        base (or ({"Enter" "RET" "Backspace" "DEL" "Tab" "TAB" "Escape" "ESC" " " "SPC" "Delete" "<delete>"
+                   "ArrowLeft" "<left>" "ArrowRight" "<right>" "ArrowUp" "<up>" "ArrowDown" "<down>" "Home" "<home>" "End" "<end>"} k)
+                 (when (and (.-altKey e) (str/starts-with? code "Key")) (str/lower-case (subs code 3)))
+                 (when (and (.-altKey e) (str/starts-with? code "Digit") (not (.-shiftKey e))) (subs code 5))
+                 (when (= 1 (count k)) k))]
+    (when base (str (when (.-ctrlKey e) "C-") (when (.-altKey e) "M-") base))))
+
+(def key-rows
+  ["1 2 3 4 5 6 7 8 9 0" "q w e r t y u i o p" "a s d f g h j k l ;" "z x c v b n m , . /" "< > % @ _ - ( ) \" \\"])
+
+(defn keys-view [{:keys [goal] :as card} {:keys [pressed mods result busy]} update!]
+  (let [{:keys [before after mark ran searching problem stopped failed]} result
+        add! (fn [k] (press! card (conj pressed k) update!))
+        tap! (fn [k] (add! (str (when (mods "C-") "C-") (when (mods "M-") "M-") k)))
+        done (and before (not searching) (= goal (str before "|" after)))
+        button (fn [label f & [on]] [:button.key {:class (when on "key-on") :on {:click f}} label])
+        [b a] (if before [before after] (marked (:text card)))
+        [gb ga] (marked goal)]
+    [:div.keys-card
+     (buffer-view b a mark)
+     [:div.keys-label "Goal"]
+     (buffer-view gb ga nil)
+     [:input.keys-pressed {:value (str/join " " pressed) :inputmode "none" :autocomplete "off" :spellcheck false
+                           :placeholder "Press keys"
+                           :on {:input (fn [e] (set! (.. e -target -value) (str/join " " pressed)))
+                                :keydown (fn [e]
+                                           (.stopPropagation e)
+                                           (when-let [k (and (not (.-metaKey e)) (event-key e))]
+                                             (.preventDefault e)
+                                             (add! k)))}}]
+     (cond stopped [:div.clj-error "Stopped: that took too long."]
+           failed [:div.clj-error "Could not run here: " failed]
+           done [:div.keys-done "Done, in " (count pressed) (if (= 1 (count pressed)) " key" " keys")
+                 (for [{:keys [keys command]} ran] [:div.keys-ran keys "  " command])]
+           problem [:div.clj-error problem]
+           (and busy (nil? before)) [:div.clj-live "Starting Emacs…"])
+     [:div.keys-board
+      [:div (button "C-" #(update! update :mods (if (mods "C-") disj conj) "C-") (mods "C-"))
+       (button "M-" #(update! update :mods (if (mods "M-") disj conj) "M-") (mods "M-"))
+       (for [k ["SPC" "RET" "DEL" "ESC"]] (button k #(tap! k)))]
+      (for [row key-rows] [:div (for [k (str/split row #" ")] (button k #(tap! k)))])
+      [:div (button "Take back" #(press! card (if (seq pressed) (pop pressed) []) update!))
+       (button "Start again" #(press! card [] update!))]]]))
+
+(defn keys! [el]
+  (let [card {:text (.-textContent el) :goal (.getAttribute el "data-goal") :mode (.getAttribute el "data-mode")}
+        state (atom {:pressed [] :mods #{}})]
+    (mount! (replace-with-div! el) state #(keys-view card % (partial swap! state)))))
+
 (defn ^:export run
   "Process the card now on screen."
   []
@@ -368,6 +458,8 @@
             (r/render el [:span (highlight src)])))))
   (doseq [el (js/document.querySelectorAll "pre.code[data-lang]:not([data-done])")]
     (code! el))
+  (doseq [el (js/document.querySelectorAll "pre.keys:not([data-done])")]
+    (keys! el))
   (doseq [el (js/document.querySelectorAll ".clj-drill:not([data-done])")]
     (drill! el))
   (doseq [el (js/document.querySelectorAll "script[type='text/clojure']")]
