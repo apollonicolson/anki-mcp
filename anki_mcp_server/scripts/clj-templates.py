@@ -18,7 +18,9 @@ RUN_CSS = """
 /* clj-run */
 textarea.clj { font: 15px/1.5 ui-monospace, Menlo, monospace; color: inherit; background: rgba(127,127,127,.10); border: 0; border-radius: 6px; padding: .7em .9em; }
 .clj-run { font: inherit; font-size: .8em; color: inherit; background: rgba(127,127,127,.18); border: 0; border-radius: 6px; padding: .4em 1.1em; cursor: pointer; }
-.clj-error { color: #cf222e; } .nightMode .clj-error, .night_mode .clj-error { color: #ff7b72; }
+.clj-live { margin-left: 1em; opacity: .6; font-size: .8em; }
+.clj-error { color: #cf222e; } .nightMode .clj-error, .night_mode .clj-live { margin-left: 1em; opacity: .6; font-size: .8em; }
+.clj-error { color: #ff7b72; }
 """
 NARROW = "\n/* clj-narrow */\npre.clj[data-try] { display: none; }\n@media (max-width: 600px) { .card pre.clj { white-space: pre-wrap; overflow-wrap: anywhere; } }\n"
 done = []
@@ -40,6 +42,8 @@ for name in params["types"]:
         m["css"] += CSS
     if "clj-run" not in m["css"]:
         m["css"] += RUN_CSS
+    elif "clj-live" not in m["css"]:
+        m["css"] += "\n.clj-live { margin-left: 1em; opacity: .6; font-size: .8em; }\n"
     if "clj-narrow" not in m["css"]:
         m["css"] += NARROW
     col.models.update_dict(m)

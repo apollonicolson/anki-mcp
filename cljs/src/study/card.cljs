@@ -43,7 +43,7 @@
   ((sci/eval-form ctx '(fn [v] (pr-str v))) v))
 
 (defn run-source
-  "Evaluate every form. Returns [{:form text, :value text} or {:form text, :error text}], stopping at an error."
+  "Evaluate every form. Returns [{:form text, :value text} or {:form text, :error text}], going on after an error as a REPL does."
   [src]
   (let [ctx (new-context (atom nil))
         reader (sci/source-reader src)]
@@ -61,25 +61,45 @@
                          (catch :default e {:form (str/trim text) :out @out :error (ex-message e)}))))
                    (catch :default e {:form "" :error (ex-message e)}))]
         (cond (= step :done) acc
-              (:error step) (conj acc step)
+              (= "" (:form step)) (conj acc step) ; the reader failed, so the rest is unreadable
               :else (recur (conj acc step)))))))
 
+(defn squash [s] (str/replace s #"\s" ""))
+
+(defn combine
+  "JVM answers recorded for the original code, up to the first form that was edited; SCI after that.
+  SCI still evaluates every form, because later ones need the earlier definitions."
+  [src {:keys [original recorded]}]
+  (if (and recorded (= (squash src) (squash original)) (not-any? :varies recorded))
+    recorded
+    (let [live (run-source src)
+          same (count (take-while true? (map #(= (squash (:form %1)) (squash (:form %2))) live recorded)))]
+      (map-indexed (fn [i step]
+                     (if (and (< i same) (not (:varies (recorded i))))
+                       (recorded i)
+                       (assoc step :live true)))
+                   live))))
+
 (defn results-view
-  "Printed output and values. A def says nothing, and one lone form need not be repeated."
-  [results]
+  "Printed output and values. A def says nothing, and one lone form need not be repeated.
+  On a card with JVM answers, the ones that are not from the JVM say so."
+  [results recorded]
   (let [shown (remove #(and (empty? (:out %)) (some-> (:value %) (str/starts-with? "#'"))) results)]
     [:pre.clj.clj-result {:data-done "1"}
      (if (empty? shown)
        [:span.t-cmt ";; nothing to show"]
        (interpose "\n\n"
-         (for [{:keys [form out value error]} shown]
+         (for [{:keys [form out value error live]} shown]
            [:span
             (when (next shown) (list (highlight form) "\n"))
             (when (seq out) [:span.t-str (str/trim-newline out) "\n"])
-            (if error [:span.clj-error ";; " error] [:span.t-cmt ";;=> " value])])))]))
+            (if error
+              [:span.clj-error (str/replace error #"(?m)^" ";; ")]
+              [:span.t-cmt ";;=> " value])
+            (when (and live recorded) [:span.clj-live "ClojureScript"])])))]))
 
-(defn runner [{:keys [src open editing results]} update!]
-  (let [run! #(update! assoc :open true :results (run-source %))]
+(defn runner [{:keys [src open editing results recorded] :as card} update!]
+  (let [run! #(update! assoc :open true :results (combine % card))]
     (if-not open
       [:button.clj-run {:on {:click #(run! src)}} "Try it"]
       [:div
@@ -97,7 +117,7 @@
           src]
          [:pre.clj {:data-done "1" :title "Click to edit" :on {:click #(update! assoc :editing true)}} (highlight src)])
        [:button.clj-run {:on {:click #(run! src)}} "Run"]
-       (when results (results-view results))])))
+       (when results (results-view results recorded))])))
 
 (defn mount!
   "Render (view value) into el now and whenever the atom changes."
@@ -111,16 +131,23 @@
     (.replaceWith el div)
     div))
 
+(defn recording
+  "What cljs/record.clj stored on the note: [{:form :value :out :error :varies}]."
+  []
+  (when-let [el (js/document.querySelector "[data-jvm]")]
+    (js->clj (js/JSON.parse (.getAttribute el "data-jvm")) :keywordize-keys true)))
+
 (defn ^:export run
   "Process the card now on screen."
   []
   (doseq [el (js/document.querySelectorAll "pre.clj:not([data-done])")]
     (let [src (.-textContent el)
           later (.getAttribute el "data-try")
-          flag (or later (.getAttribute el "data-run"))]
+          flag (or later (.getAttribute el "data-run"))
+          recorded (when flag (recording))]
       (cond
-        (and flag (not (str/includes? flag "jvm-only")))
-        (let [state (atom {:src src :open (nil? later)})]
+        (and flag (or recorded (not (str/includes? flag "jvm-only"))))
+        (let [state (atom {:src src :original src :recorded recorded :open (nil? later)})]
           (mount! (replace-with-div! el) state (fn [s] (runner s (partial swap! state)))))
 
         later (.remove el)
