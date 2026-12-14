@@ -896,6 +896,13 @@ def anki(request: dict[str, Any]) -> dict[str, Any]:
         from .speculate import apply, load_script
         return apply(request["base"], request["value"],
                      load_script(request.get("script"), request.get("name")), request.get("params"))
+    if cmd == "view":
+        from .view import url
+        link = url(request.get("query", ""), request.get("id"), request.get("at"), request.get("mode"))
+        if request.get("open"):
+            from aqt.utils import openLink
+            openLink(link)
+        return {"url": link}
     if cmd == "tool":
         # Reach a tool that is not advertised. It journals its own writes.
         from ..handler_registry import execute
@@ -909,7 +916,7 @@ def anki(request: dict[str, Any]) -> dict[str, Any]:
     raise ToolError(
         f"Unknown cmd: {cmd}",
         hint=("query, inspect, analyze, diff, as-of, history, blame, "
-              "speculate, apply, tool, transact, alter, export"),
+              "speculate, apply, view, tool, transact, alter, export"),
     )
 
 

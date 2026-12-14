@@ -150,6 +150,18 @@ def _setup_menu() -> None:
     action = QAction("AnkiMCP Server Settings...", mw)
     action.triggered.connect(_show_settings)
     mw.form.menuTools.addAction(action)
+    view = QAction("View cards in browser", mw)
+    view.triggered.connect(_open_view)
+    mw.form.menuTools.addAction(view)
+
+
+def _open_view() -> None:
+    from aqt.utils import openLink
+
+    if _config_manager is None:
+        showInfo("AnkiMCP Server: Not initialized. Please load a profile first.")
+        return
+    openLink(f"http://127.0.0.1:{_config_manager.load().http_port}/view/")
 
 
 def _show_settings() -> None:

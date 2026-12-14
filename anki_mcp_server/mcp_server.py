@@ -25,6 +25,7 @@ import uvicorn
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
+from . import viewer_http
 from .config import Config
 from .queue_bridge import QueueBridge, ToolRequest
 from .primitives import register_all_tools, register_all_resources, register_all_prompts
@@ -205,6 +206,7 @@ class McpServer:
             Runs in background thread. Never accesses Qt or Anki APIs directly.
         """
         app = mcp.streamable_http_app()
+        viewer_http.install(app, self._call_main_thread)
 
         config = uvicorn.Config(
             app,

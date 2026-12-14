@@ -219,6 +219,13 @@ def are_suspended(cards: list[int]):
 
 Only `CORE_TOOLS` (`tools/base.py`) are advertised unless config `legacy_tools` is true. Collection work goes through `anki` speculate → diff → apply with inline or saved scripts (`scripts/`). See `TOOL-MAP.md`.
 
+### Browser View
+
+`http://127.0.0.1:3141/view/` shows the collection as rendered cards: search, grid, one sample per card layout, fields, templates and CSS. Read-only. The page is `viewer/index.html`, the routes are in `viewer_http.py`, the data comes from `tools/view.py` (handler `view-http`); `reload-tools` picks up changes to all three.
+
+- `anki {cmd:"view", query, id, at, mode}` returns a link. `at` takes a snapshot or a speculated value, so a batch can be looked at before `apply`; the query `changed` lists what differs from the live collection. `mode` is `list`, `cards` or `types`.
+- Shared cards can carry scripts, so `/view/card` is served with a CSP `sandbox` and no `connect-src`. Keep it that way: without it a card could call the MCP endpoint on the same port.
+
 ### DNS Rebinding Protection
 
 Enabled in `mcp_server.py`: only loopback Host/Origin values pass. A tunnel hostname (Cloudflare, ngrok) goes in the add-on config key `allowed_hosts`.

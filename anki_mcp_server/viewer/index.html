@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anki view</title>
+<style>
+:root{--page:#eceef0;--pane:#f6f7f8;--raised:#fff;--ink:#1c2226;--soft:#5d676e;--pick:#d5e3ea;--accent:#175a75;color-scheme:light}
+:root.night{--page:#15191b;--pane:#1c2124;--raised:#262c30;--ink:#e6eaec;--soft:#98a3a9;--pick:#2c4551;--accent:#8ac6de;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template:auto 1fr/260px 340px 1fr;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+body.wide{grid-template-columns:260px 1fr}
+body.wide #list,body.wide #detail{display:none}
+body:not(.wide) #wall{display:none}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:var(--pane)}
+input,select,button{font:inherit;color:inherit;background:var(--raised);border:0;border-radius:6px;padding:7px 10px}
+button,select{cursor:pointer}
+button:hover{background:var(--pick)}
+button[aria-pressed=true]{background:var(--accent);color:var(--page)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#q{flex:1;min-width:200px}
+.group{display:flex;gap:2px}
+nav,#list,#detail,#wall{overflow:auto;min-height:0}
+nav{padding:10px 8px;background:var(--pane)}
+nav h2{font-size:12px;font-weight:600;color:var(--soft);margin:14px 8px 4px}
+nav h2:first-child{margin-top:0}
+.row{display:flex;width:100%;gap:8px;text-align:left;background:none;padding:4px 8px;border-radius:5px}
+.row span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .n{color:var(--soft);font-variant-numeric:tabular-nums}
+.row.on,.item.on{background:var(--pick)}
+#list{padding:8px}
+.item{display:block;width:100%;text-align:left;background:none;padding:8px 10px;border-radius:6px}
+.item b,.item i{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal;font-weight:400}
+.item i{color:var(--soft);font-size:13px}
+.item.off b{color:var(--soft)}
+.pager{display:flex;align-items:center;gap:8px;padding:8px;color:var(--soft)}
+.pager span{flex:1}
+#detail{padding:14px 18px 60px}
+.faces{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-bottom:22px;align-items:start}
+.phone .faces{grid-template-columns:repeat(auto-fill,390px)}
+figure{margin:0;background:var(--raised);border-radius:8px;overflow:hidden}
+figcaption{display:flex;gap:8px;padding:7px 12px;color:var(--soft);font-size:13px}
+figcaption span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+figcaption button{padding:0;background:none;color:var(--accent)}
+iframe{display:block;width:100%;height:120px;border:0;background:#fff}
+.night iframe{background:#2c2c2c}
+#wall{padding:14px}
+#wall .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));align-items:start}
+#wall iframe{height:160px;pointer-events:none}
+#wall figure.link{cursor:pointer}
+h3{font-size:13px;font-weight:600;color:var(--soft);margin:20px 0 6px}
+.field{background:var(--pane);border-radius:6px;padding:8px 12px;margin-bottom:4px}
+.field small{display:block;color:var(--soft)}
+.field pre,.code{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace}
+.code{background:var(--pane);border-radius:6px;padding:10px 12px;margin-bottom:8px}
+.tag{display:inline-block;background:var(--pane);border-radius:5px;padding:2px 8px;margin:0 4px 4px 0}
+.msg{color:var(--soft);padding:12px}
+@media(max-width:900px){body{grid-template:auto auto 1fr/1fr;height:auto}body.wide{grid-template-columns:1fr}nav{max-height:30vh}#list{max-height:45vh}}
+</style>
+</head>
+<body>
+<header>
+  <input id="q" type="search" placeholder="Search, same syntax as Anki: deck:PPL tag:ref::aim is:suspended" aria-label="Search">
+  <select id="order" aria-label="Order"><option value="study">Study order</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
+  <div class="group" id="mode"><button data-v="list">List</button><button data-v="cards">Cards</button><button data-v="types">Styles</button></div>
+  <div class="group" id="side"><button data-v="both">Both sides</button><button data-v="question">Front</button><button data-v="answer">Back</button></div>
+  <button id="phone">Phone width</button>
+  <button id="night">Dark</button>
+  <select id="at" aria-label="Version"></select>
+</header>
+<nav id="nav"></nav>
+<main id="list"></main>
+<section id="detail"><p class="msg">Pick a note. Arrow keys move through the list.</p></section>
+<section id="wall"></section>
+<script>
+const $=id=>document.getElementById(id), S={q:"",order:"study",mode:"list",side:"both",offset:0,note:"",type:"",at:"",phone:"",night:""};
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+let page={notes:[],total:0}, info, seq=0;
+const size=()=>S.mode=="cards"?24:60;
+async function api(op,args={}){
+  const p=new URLSearchParams(Object.entries({...args,at:S.at}).filter(([,v])=>v!==""&&v!=null));
+  const r=await (await fetch("/view/api/"+op+"?"+p)).json();
+  if(r.error)throw Error(r.error); return r}
+function save(){const p=new URLSearchParams();for(const k in S)if(S[k]&&!(k=="order"&&S[k]=="study")&&!(k=="mode"&&S[k]=="list")&&!(k=="side"&&S[k]=="both"))p.set(k,S[k]);history.replaceState(null,"",location.pathname+(p+""?"#"+p:""))}
+function load(){const p=new URLSearchParams(location.hash.slice(1));for(const k in S)S[k]=p.get(k)||{order:"study",mode:"list",side:"both",offset:0}[k]||"";S.offset=+S.offset}
+const frames=new Map();
+function frame(card,side,caption,open){
+  const f=el("iframe",{loading:"lazy",title:caption+" "+side,src:"/view/card?"+new URLSearchParams({id:card,side,night:S.night?1:0,...(S.at&&{at:S.at})})});
+  f.setAttribute("sandbox","allow-scripts");
+  const cap=el("figcaption",{},el("span",{textContent:caption,title:caption}),el("span",{textContent:side=="question"?"Front":"Back"}));
+  if(open)cap.append(el("button",{textContent:"Open"}));
+  return el("figure",open?{className:"link",onclick:open}:{},cap,f)}
+const sides=()=>S.side=="both"?["question","answer"]:[S.side];
+addEventListener("message",e=>{
+  const f=[...document.querySelectorAll("iframe")].find(f=>f.contentWindow==e.source); if(!f)return;
+  if(e.data.height)f.style.height=Math.min(Math.max(80,e.data.height),f.closest("#detail")?900:420)+"px";
+  if(e.data.key)key({key:e.data.key,preventDefault(){}})});
+function marks(){
+  for(const id of["mode","side"])for(const b of $(id).children)b.setAttribute("aria-pressed",b.dataset.v==S[id]);
+  $("side").firstChild.hidden=S.mode=="types"&&!S.type;
+  $("phone").setAttribute("aria-pressed",!!S.phone);$("night").setAttribute("aria-pressed",!!S.night);
+  document.body.classList.toggle("wide",S.mode!="list");document.body.classList.toggle("phone",!!S.phone);
+  document.documentElement.classList.toggle("night",!!S.night);
+  $("q").value=S.q;$("order").value=S.order;
+  for(const r of $("nav").querySelectorAll(".row"))r.classList.toggle("on",r.dataset.q==S.q)}
+const quote=s=>'"'+s.replace(/(["\\*_])/g,"\\$1")+'"';
+async function nav(){
+  info=await api("overview");
+  const n=$("nav");n.replaceChildren();
+  const row=(label,count,q,depth=0,title=label)=>{const b=el("button",{className:"row",title,onclick(){go({q,offset:0,note:"",mode:S.mode=="types"?"list":S.mode})}},el("span",{textContent:label}),el("span",{className:"n",textContent:count.toLocaleString()}));b.dataset.q=q;b.style.paddingLeft=8+depth*14+"px";return b};
+  n.append(el("h2",{textContent:"Decks (cards)"}));
+  const total=d=>info.decks.filter(x=>x.name==d.name||x.name.startsWith(d.name+"::")).reduce((a,x)=>a+x.cards,0);
+  const lib=el("details",{},el("summary",{className:"msg",textContent:"Library decks"}));
+  for(const d of info.decks.sort((a,b)=>a.name<b.name?-1:1)){const t=total(d);if(!t)continue;const p=d.name.split("::");(p[0]=="Library"?lib:n).append(row(p.at(-1),t,"deck:"+quote(d.name),p.length-1,d.name))}
+  n.append(lib,el("h2",{textContent:"Note types (notes)"}));
+  for(const t of info.types)if(t.notes)n.append(row(t.name,t.notes,"note:"+quote(t.name)));
+  $("at").replaceChildren(el("option",{value:"",textContent:"Live collection"}),...info.specs.map(s=>el("option",{value:s,textContent:"Trial "+s.replace(/^spec-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d*-/,"$1-$2-$3 $4:$5 ")})));
+  if(S.at&&!info.specs.includes(S.at))$("at").append(el("option",{value:S.at,textContent:S.at}));
+  $("at").value=S.at}
+function pager(){
+  const a=page.total?S.offset+1:0,b=Math.min(S.offset+size(),page.total);
+  return el("div",{className:"pager"},el("span",{textContent:`${a.toLocaleString()} to ${b.toLocaleString()} of ${page.total.toLocaleString()}`}),
+    el("button",{textContent:"Back",disabled:!S.offset,onclick(){go({offset:Math.max(0,S.offset-size()),note:""})}}),
+    el("button",{textContent:"Next",disabled:b>=page.total,onclick(){go({offset:S.offset+size(),note:""})}}))}
+async function search(){
+  const me=++seq;
+  const r=await api("notes",{q:S.q,offset:S.offset,limit:size(),order:S.order}); if(me!=seq)return false; page=r; return true}
+function drawList(){
+  $("list").replaceChildren(pager(),...page.notes.map(n=>{const b=el("button",{className:"item"+(n.suspended?" off":""),title:n.deck+"\n"+n.type+(n.suspended?"\nsuspended":""),onclick(){show(n.id)}},el("b",{textContent:n.title}),el("i",{textContent:n.sub||n.type}));b.dataset.id=n.id;return b}));
+  if(page.total>size())$("list").append(pager())}
+function drawWall(){
+  const g=el("div",{className:"grid"});
+  for(const n of page.notes){const c=n.cards[0];if(c)for(const s of sides())g.append(frame(c.id,s,n.title,()=>go({mode:"list",note:n.id})))}
+  $("wall").replaceChildren(pager(),g,pager());$("wall").scrollTop=0}
+async function drawTypes(){
+  if(S.type){
+    const t=await api("notetype",{id:S.type}),r=await api("samples"),g=el("div",{className:"grid"});
+    for(const s of r.samples.filter(s=>s.type_id==S.type))for(const x of["question","answer"])g.append(frame(s.card,x,s.template));
+    const w=$("wall");w.replaceChildren(el("button",{textContent:"All styles",onclick(){go({type:""})}})," ",el("button",{textContent:`Show its ${t.notes.toLocaleString()} notes`,onclick(){go({mode:"list",type:"",q:"note:"+quote(t.name),offset:0,note:""})}}),el("h3",{textContent:t.name+": "+t.fields.join(", ")}),g);
+    for(const x of t.templates)w.append(el("h3",{textContent:x.name+", front"}),el("pre",{className:"code",textContent:x.front}),el("h3",{textContent:x.name+", back"}),el("pre",{className:"code",textContent:x.back}));
+    w.append(el("h3",{textContent:"Styling"}),el("pre",{className:"code",textContent:t.css}));w.scrollTop=0;return}
+  const r=await api("samples"),g=el("div",{className:"grid"}),side=S.side=="question"?"question":"answer";
+  for(const s of r.samples)g.append(frame(s.card,side,`${s.type}: ${s.template} (${s.count.toLocaleString()})`,()=>go({type:s.type_id})));
+  $("wall").replaceChildren(el("p",{className:"msg",textContent:`One card from each of the ${r.samples.length} card layouts in use, most used first.`}),g)}
+async function show(id){
+  S.note=id;save();
+  for(const b of $("list").querySelectorAll(".item"))b.classList.toggle("on",b.dataset.id==id);
+  $("list").querySelector(".item.on")?.scrollIntoView({block:"nearest"});
+  let n;try{n=await api("note",{id})}catch(e){$("detail").replaceChildren(el("p",{className:"msg",textContent:e.message}));return}
+  if(S.note!=id)return;
+  const d=el("div");
+  for(const c of n.cards){const f=el("div",{className:"faces"});for(const s of sides())f.append(frame(c.id,s,`${c.template}, ${c.state}${c.reviews?`, ${c.reviews} reviews`:""}`));d.append(f)}
+  d.append(el("button",{textContent:"Edit in Anki",onclick(){fetch("/view/api/open?id="+n.id,{method:"POST"})}})," ",
+    el("button",{textContent:"Style: "+n.type,onclick(){go({mode:"types",type:n.type_id})}}),el("h3",{textContent:"Fields"}));
+  for(const f of n.fields)if(f.value)d.append(el("div",{className:"field"},el("small",{textContent:f.name}),el("pre",{textContent:f.value})));
+  const empty=n.fields.filter(f=>!f.value).map(f=>f.name);if(empty.length)d.append(el("p",{className:"msg",textContent:"Empty: "+empty.join(", ")}));
+  d.append(el("h3",{textContent:"Tags"}),...n.tags.map(t=>el("button",{className:"tag",textContent:t,onclick(){go({q:"tag:"+quote(t),offset:0,note:""})}})),
+    el("p",{className:"msg",textContent:`Note ${n.id}, ${[...new Set(n.cards.map(c=>c.deck))].join(", ")}`}));
+  $("detail").replaceChildren(...d.childNodes);$("detail").scrollTop=0}
+async function draw(){
+  marks();save();
+  try{
+    if(S.mode=="types")return await drawTypes();
+    if(!await search())return;
+    if(S.mode=="cards")return drawWall();
+    drawList();const first=S.note||page.notes[0]?.id;if(first)await show(+first);else $("detail").replaceChildren(el("p",{className:"msg",textContent:"No notes match."}));
+  }catch(e){const t=S.mode=="list"?$("list"):$("wall");t.replaceChildren(el("p",{className:"msg",textContent:e.message}))}}
+function go(change){Object.assign(S,change);draw()}
+function key(e){
+  if(S.mode!="list")return;
+  const step={ArrowDown:1,j:1,ArrowUp:-1,k:-1}[e.key];if(!step)return;e.preventDefault();
+  const i=page.notes.findIndex(n=>n.id==S.note)+step;
+  if(page.notes[i])show(page.notes[i].id);
+  else if(i>=size()&&S.offset+size()<page.total)go({offset:S.offset+size(),note:""})}
+addEventListener("keydown",e=>{if(e.target.closest?.("input,select,textarea")){return}if(e.key=="/"){e.preventDefault();$("q").focus();return}key(e)});
+$("q").addEventListener("change",()=>go({q:$("q").value.trim(),offset:0,note:"",mode:S.mode=="types"?"list":S.mode}));
+$("order").onchange=()=>go({order:$("order").value,offset:0,note:""});
+for(const id of["mode","side"])$(id).onclick=e=>{const v=e.target.dataset.v;if(v)go({[id]:v,...(id=="mode"&&{type:"",offset:0})})};
+$("phone").onclick=()=>go({phone:S.phone?"":1});$("night").onclick=()=>go({night:S.night?"":1});
+$("at").onchange=async()=>{S.at=$("at").value;S.q=S.at?"changed":"";S.offset=0;S.note="";await nav();draw()};
+addEventListener("hashchange",()=>{load();nav().then(draw)});
+load();nav().then(draw,e=>$("nav").replaceChildren(el("p",{className:"msg",textContent:e.message})));
+</script>
+</body>
+</html>
