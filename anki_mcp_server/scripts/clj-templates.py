@@ -3,7 +3,8 @@
 # Safe to repeat. A card without <pre class="clj"> or <script type="text/clojure"> never loads the runtime.
 import re
 LOADER = ('<script>(function(){if(!document.querySelector(\'pre.clj,.clj-drill,script[type="text/clojure"]\'))return;'
-          'if(window.CljCard)return CljCard.run();var s=document.createElement("script");'
+          'if(window.CljCard)return CljCard.run();if(window.CljWait)return;window.CljWait=1;'
+          'var s=document.createElement("script");s.onerror=function(){window.CljWait=0};'
           's.src="_clj-card.js";document.head.appendChild(s)})()</script>')
 CSS = """
 /* clj: code colours and the Run button */

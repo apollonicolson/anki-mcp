@@ -237,6 +237,7 @@ Three bundles, built into `viewer/js/` (ignored by git) with `cd cljs && clojure
   - `<script type="text/clojure">` in a field or template is evaluated. Returned hiccup is rendered; a returned function is rendered again whenever the atom `state` changes.
   - `<div class="clj-drill" data-src="…">` is a generated question, with the answer in `.clj-drill-answer`. Both sides compute the same seed from the source and the study day, because the two pages share no storage on every app.
   - `scripts/cards-sync.py` keeps a deck equal to a record file: the entry id is the note's guid, and fields edited in Anki are reported, never overwritten. The first record is `~/GitHub/lab/tracks/lm/cards` (`bb tools/cards.clj check lm`, then `build lm`).
+  - Page life: desktop Anki and AnkiDroid's new study screen and preview keep one page open and swap the card inside it, so the script loads once. AnkiDroid's older review screen builds a new page for every side (about 45 ms for the script each time). Anything large must load on tap, and nothing may rely on globals surviving or on starting clean.
   - `release check && node target/check.js sources.json` prints what each source evaluates to, for comparing with a card's printed answer.
 
 ### DNS Rebinding Protection
