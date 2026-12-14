@@ -1,4 +1,8 @@
-# params: field, and either values {note_id: text} or query + value (same text for all)
+# params: field, and either values {note_id: text} or query + value (same text for all),
+# or file: path to a JSON object holding those params
+if params.get("file"):
+    import json
+    params = {**json.load(open(params["file"])), **params}
 field = params["field"]
 values = {int(k): v for k, v in (params.get("values") or {}).items()}
 if not values and params.get("query"):
