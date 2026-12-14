@@ -2,7 +2,7 @@
 # params: types [names], fields {nid: {field: text}} (optional), jvm_only [note ids] (tagged clj::jvm-only: no Run button, the JVM answers differently)
 # Safe to repeat. A card without <pre class="clj"> or <script type="text/clojure"> never loads the runtime.
 import re
-LOADER = ('<script>(function(){if(!document.querySelector(\'pre.clj,script[type="text/clojure"]\'))return;'
+LOADER = ('<script>(function(){if(!document.querySelector(\'pre.clj,.clj-drill,script[type="text/clojure"]\'))return;'
           'if(window.CljCard)return CljCard.run();var s=document.createElement("script");'
           's.src="_clj-card.js";document.head.appendChild(s)})()</script>')
 CSS = """
@@ -19,10 +19,17 @@ RUN_CSS = """
 textarea.clj { font: 15px/1.5 ui-monospace, Menlo, monospace; color: inherit; background: rgba(127,127,127,.10); border: 0; border-radius: 6px; padding: .7em .9em; }
 .clj-run { font: inherit; font-size: .8em; color: inherit; background: rgba(127,127,127,.18); border: 0; border-radius: 6px; padding: .4em 1.1em; cursor: pointer; }
 .clj-live { margin-left: 1em; opacity: .6; font-size: .8em; }
-.clj-error { color: #cf222e; } .nightMode .clj-error, .night_mode .clj-live { margin-left: 1em; opacity: .6; font-size: .8em; }
-.clj-error { color: #ff7b72; }
+.clj-error { color: #cf222e; } .nightMode .clj-error, .night_mode .clj-error { color: #ff7b72; }
 """
 NARROW = "\n/* clj-narrow */\npre.clj[data-try] { display: none; }\n@media (max-width: 600px) { .card pre.clj { white-space: pre-wrap; overflow-wrap: anywhere; } }\n"
+DRILL = """
+/* clj-drill: hidden for a second, so the fixed example shows only if the runtime does not load */
+.clj-drill:not([data-done]), .clj-drill-answer:not([data-done]) { animation: clj-wait 0s 1s both; }
+@keyframes clj-wait { from { visibility: hidden; } to { visibility: visible; } }
+.clj-show { font-size: 1.35em; margin: .7em 0; } .clj-why { opacity: .75; } .clj-more { margin: 1.4em 0; }
+.clj-why, .clj-more, .clj-run { font-weight: normal; }
+/* clj-drill end */
+"""
 done = []
 for name in params["types"]:
     m = col.models.by_name(name)
@@ -35,8 +42,8 @@ for name in params["types"]:
                 # The printed output repeats the code, so the code itself is only a "Try it" button below it.
                 s = re.sub(r'<pre class="clj"( data-\w+="{{Tags}}")?>{{Code}}</pre>\s*', "", s)
                 s = s.replace('<pre class="clj">{{Output}}</pre>', '<pre class="clj">{{Output}}</pre>\n<pre class="clj" data-try="{{Tags}}">{{Code}}</pre>')
-            if "_clj-card.js" not in s:
-                s = s.rstrip() + "\n" + LOADER
+            s = re.sub(r"<script>\(function\(\)\{if\(!document\.querySelector\('pre\.clj.*?</script>", "", s, flags=re.S)
+            s = s.rstrip() + "\n" + LOADER
             t[side] = s
     if ".t-str" not in m["css"]:
         m["css"] += CSS
@@ -46,6 +53,7 @@ for name in params["types"]:
         m["css"] += "\n.clj-live { margin-left: 1em; opacity: .6; font-size: .8em; }\n"
     if "clj-narrow" not in m["css"]:
         m["css"] += NARROW
+    m["css"] = re.sub(r"\n/\* clj-drill: .*?(/\* clj-drill end \*/|\Z)\n?", "", m["css"], flags=re.S) + DRILL
     col.models.update_dict(m)
     done.append(name)
 jvm = params.get("jvm_only", [])

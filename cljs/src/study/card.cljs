@@ -6,6 +6,11 @@
   <pre class=\"clj\"> … </pre>                highlighted; with data-run it gets a Run
                                              button and can be edited; with data-try it
                                              is only a Try it button until tapped.
+  <div class=\"clj-drill\" data-src=\"…\"> … </div>  a generated question. The source ends in a
+                                             function of `rnd` ((rnd n) is 0 to n-1) giving
+                                             {:ask :show :answer :why}; the answer goes into
+                                             .clj-drill-answer. The text inside is a fixed
+                                             example, shown only if this file does not load.
   In a script: (field \"Name\") is the text of the element with data-field=\"Name\",
   state is an atom, and returning a function re-renders it when state changes."
   (:require [clojure.string :as str]
@@ -137,6 +142,66 @@
   (when-let [el (js/document.querySelector "[data-jvm]")]
     (js->clj (js/JSON.parse (.getAttribute el "data-jvm")) :keywordize-keys true)))
 
+;; ---- generated questions
+
+(defn study-day
+  "Days since 1970 by the local clock, changing at 4 am as Anki's day does. The two sides of a
+  card are separate pages that share nothing reliable on every app, so both compute the seed."
+  []
+  (let [now (js/Date.)]
+    (js/Math.floor (/ (- (.getTime now) (* 60000 (.getTimezoneOffset now)) 14400000) 86400000))))
+
+(defn generator
+  "The same seed gives the same numbers (mulberry32)."
+  [seed]
+  (let [state (volatile! (bit-or seed 0))]
+    (fn [n]
+      (let [a (vswap! state #(bit-or (+ % 0x6D2B79F5) 0))
+            t (js/Math.imul (bit-xor a (unsigned-bit-shift-right a 15)) (bit-or 1 a))
+            t (bit-xor t (+ t (js/Math.imul (bit-xor t (unsigned-bit-shift-right t 7)) (bit-or 61 t))))]
+        (js/Math.floor (* n (/ (unsigned-bit-shift-right (bit-xor t (unsigned-bit-shift-right t 14)) 0) 4294967296)))))))
+
+(defn question [make src i]
+  (make (generator (+ (hash src) (* 7919 (study-day)) (* 104729 i)))))
+
+(defn ask-view [{:keys [ask show]}]
+  [:div [:div.clj-ask ask] [:div.clj-show show]])
+
+(defn answer-view [{:keys [answer why]}]
+  [:div [:div.clj-show answer] (when why [:div.clj-why why])])
+
+(defn more-view
+  "Below the answer: further questions from the same drill, for practice. Nothing is graded."
+  [make src {:keys [i shown]} update!]
+  [:div.clj-more
+   (when (pos? i)
+     (let [q (question make src i)]
+       [:div (ask-view q)
+        (if shown (answer-view q) [:button.clj-run {:on {:click #(update! assoc :shown true)}} "Show answer"])]))
+   (when (or shown (zero? i))
+     [:button.clj-run {:on {:click #(update! (fn [s] {:i (inc (:i s))}))}} "Another one"])])
+
+(defn drill! [el]
+  (let [src (.getAttribute el "data-src")
+        answer (js/document.querySelector ".clj-drill-answer:not([data-done])")]
+    (set! (.. el -dataset -done) "1")
+    (try
+      (let [make (sci/eval-string* (new-context (atom nil)) src)
+            q (question make src 0)
+            put! (fn [target hiccup]
+                   (set! (.-textContent target) "")
+                   (set! (.. target -dataset -done) "1")
+                   (r/render target hiccup))]
+        (put! el (ask-view q))
+        (when answer
+          (put! answer (answer-view q))
+          (let [div (js/document.createElement "div"), state (atom {:i 0})]
+            (.after answer div)
+            (mount! div state #(more-view make src % (partial swap! state))))))
+      (catch :default e
+        ;; Leave the fixed example and its answer: they match each other.
+        (js/console.error "clj-drill" e)))))
+
 (defn ^:export run
   "Process the card now on screen."
   []
@@ -156,6 +221,8 @@
         (do (set! (.. el -dataset -done) "1")
             (set! (.-textContent el) "")
             (r/render el [:span (highlight src)])))))
+  (doseq [el (js/document.querySelectorAll ".clj-drill:not([data-done])")]
+    (drill! el))
   (doseq [el (js/document.querySelectorAll "script[type='text/clojure']")]
     (let [src (.-textContent el), div (replace-with-div! el), state (atom nil)]
       (try

@@ -235,6 +235,8 @@ Three bundles, built into `viewer/js/` (ignored by git) with `cd cljs && clojure
   - `<pre class="clj">` is highlighted; with `data-run` it also gets Run and can be edited; with `data-try` it is a "Try it" button until tapped. The tag `clj::jvm-only` removes Run where ClojureScript answers differently from the JVM, unless the note holds recorded answers.
   - `cljs/record.clj` runs sources on a real JVM and `scripts/clj-record.py` stores the answers on the notes (`data-jvm`, hidden at the end of a field shown on the answer side). Unedited forms replay them; from the first edited form on, SCI evaluates and the answer is labelled ClojureScript.
   - `<script type="text/clojure">` in a field or template is evaluated. Returned hiccup is rendered; a returned function is rendered again whenever the atom `state` changes.
+  - `<div class="clj-drill" data-src="…">` is a generated question, with the answer in `.clj-drill-answer`. Both sides compute the same seed from the source and the study day, because the two pages share no storage on every app.
+  - `scripts/cards-sync.py` keeps a deck equal to a record file: the entry id is the note's guid, and fields edited in Anki are reported, never overwritten. The first record is `~/GitHub/lab/tracks/lm/cards` (`bb tools/cards.clj check lm`, then `build lm`).
   - `release check && node target/check.js sources.json` prints what each source evaluates to, for comparing with a card's printed answer.
 
 ### DNS Rebinding Protection
