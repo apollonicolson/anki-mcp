@@ -4,7 +4,8 @@
   <script type=\"text/clojure\"> … </script>  evaluated in SCI; hiccup it returns is
                                              rendered in its place.
   <pre class=\"clj\"> … </pre>                highlighted; with data-run it gets a Run
-                                             button and can be edited.
+                                             button and can be edited; with data-try it
+                                             is only a Try it button until tapped.
   In a script: (field \"Name\") is the text of the element with data-field=\"Name\",
   state is an atom, and returning a function re-renders it when state changes."
   (:require [clojure.string :as str]
@@ -63,31 +64,40 @@
               (:error step) (conj acc step)
               :else (recur (conj acc step)))))))
 
-(defn runner [{:keys [src editing results]} update!]
-  (let [run! #(update! assoc :results (run-source %))]
-    [:div
-     (if editing
-       [:textarea.clj {:rows (inc (count (str/split-lines src)))
-                       :spellcheck false
-                       :style {:width "100%" :box-sizing "border-box"}
-                       :replicant/on-mount #(.focus (:replicant/node %))
-                       :on {:input #(update! assoc :src (.. % -target -value))
-                            :keydown (fn [e]
-                                       (.stopPropagation e)
-                                       (when (and (= "Enter" (.-key e)) (or (.-metaKey e) (.-ctrlKey e)))
-                                         (.preventDefault e)
-                                         (run! (.. e -target -value))))}}
-        src]
-       [:pre.clj {:data-done "1" :title "Click to edit" :on {:click #(update! assoc :editing true)}} (highlight src)])
-     [:button.clj-run {:on {:click #(run! src)}} "Run"]
-     (when results
-       [:pre.clj.clj-result {:data-done "1"}
-        (interpose "\n"
-                   (for [{:keys [form out value error]} results]
-                     [:span (highlight form) "\n"
-                      (when (seq out) [:span.t-str (str/trim-newline out) "\n"])
-                      (if error [:span.clj-error ";; " error] [:span.t-cmt ";;=> " value])
-                      "\n"]))])]))
+(defn results-view
+  "Printed output and values. A def says nothing, and one lone form need not be repeated."
+  [results]
+  (let [shown (remove #(and (empty? (:out %)) (some-> (:value %) (str/starts-with? "#'"))) results)]
+    [:pre.clj.clj-result {:data-done "1"}
+     (if (empty? shown)
+       [:span.t-cmt ";; nothing to show"]
+       (interpose "\n\n"
+         (for [{:keys [form out value error]} shown]
+           [:span
+            (when (next shown) (list (highlight form) "\n"))
+            (when (seq out) [:span.t-str (str/trim-newline out) "\n"])
+            (if error [:span.clj-error ";; " error] [:span.t-cmt ";;=> " value])])))]))
+
+(defn runner [{:keys [src open editing results]} update!]
+  (let [run! #(update! assoc :open true :results (run-source %))]
+    (if-not open
+      [:button.clj-run {:on {:click #(run! src)}} "Try it"]
+      [:div
+       (if editing
+         [:textarea.clj {:rows (inc (count (str/split-lines src)))
+                         :spellcheck false :autocapitalize "off" :autocorrect "off" :autocomplete "off"
+                         :style {:width "100%" :box-sizing "border-box"}
+                         :replicant/on-mount #(.focus (:replicant/node %))
+                         :on {:input #(update! assoc :src (.. % -target -value))
+                              :keydown (fn [e]
+                                         (.stopPropagation e)
+                                         (when (and (= "Enter" (.-key e)) (or (.-metaKey e) (.-ctrlKey e)))
+                                           (.preventDefault e)
+                                           (run! (.. e -target -value))))}}
+          src]
+         [:pre.clj {:data-done "1" :title "Click to edit" :on {:click #(update! assoc :editing true)}} (highlight src)])
+       [:button.clj-run {:on {:click #(run! src)}} "Run"]
+       (when results (results-view results))])))
 
 (defn mount!
   "Render (view value) into el now and whenever the atom changes."
@@ -105,11 +115,17 @@
   "Process the card now on screen."
   []
   (doseq [el (js/document.querySelectorAll "pre.clj:not([data-done])")]
-    (let [src (.-textContent el)]
-      (if (and (.hasAttribute el "data-run")
-               (not (str/includes? (.getAttribute el "data-run") "jvm-only")))
-        (let [state (atom {:src src})]
+    (let [src (.-textContent el)
+          later (.getAttribute el "data-try")
+          flag (or later (.getAttribute el "data-run"))]
+      (cond
+        (and flag (not (str/includes? flag "jvm-only")))
+        (let [state (atom {:src src :open (nil? later)})]
           (mount! (replace-with-div! el) state (fn [s] (runner s (partial swap! state)))))
+
+        later (.remove el)
+
+        :else
         (do (set! (.. el -dataset -done) "1")
             (set! (.-textContent el) "")
             (r/render el [:span (highlight src)])))))

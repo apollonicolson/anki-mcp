@@ -2,13 +2,16 @@
 from .base import T, ToolError, col
 
 
-@T("sync", "Sync collection with AnkiWeb")
+@T("sync", "Sync collection and media with AnkiWeb (media continues in the background)")
 def sync():
     from aqt import mw
     auth = mw.pm.sync_auth()
     if not auth:
         raise ToolError("Not logged in to AnkiWeb", hint="Log in via Tools > Preferences > Sync")
     output = mw.col.sync_collection(auth, False)
+    if output.required:  # 0 when a normal merge was enough
+        return {"status": "one-way sync required: choose a side in Anki", "output": str(output)}
+    mw.col.sync_media(auth)
     return {"status": "synced", "output": str(output)}
 
 

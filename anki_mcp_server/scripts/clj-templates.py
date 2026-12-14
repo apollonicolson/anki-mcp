@@ -1,5 +1,5 @@
 # Let note types run Clojure: add the loader for _clj-card.js and the code colours.
-# params: types [names], jvm_only [note ids] (tagged clj::jvm-only: no Run button, the JVM answers differently)
+# params: types [names], fields {nid: {field: text}} (optional), jvm_only [note ids] (tagged clj::jvm-only: no Run button, the JVM answers differently)
 # Safe to repeat. A card without <pre class="clj"> or <script type="text/clojure"> never loads the runtime.
 import re
 LOADER = ('<script>(function(){if(!document.querySelector(\'pre.clj,script[type="text/clojure"]\'))return;'
@@ -20,6 +20,7 @@ textarea.clj { font: 15px/1.5 ui-monospace, Menlo, monospace; color: inherit; ba
 .clj-run { font: inherit; font-size: .8em; color: inherit; background: rgba(127,127,127,.18); border: 0; border-radius: 6px; padding: .4em 1.1em; cursor: pointer; }
 .clj-error { color: #cf222e; } .nightMode .clj-error, .night_mode .clj-error { color: #ff7b72; }
 """
+NARROW = "\n/* clj-narrow */\npre.clj[data-try] { display: none; }\n@media (max-width: 600px) { .card pre.clj { white-space: pre-wrap; overflow-wrap: anywhere; } }\n"
 done = []
 for name in params["types"]:
     m = col.models.by_name(name)
@@ -29,7 +30,9 @@ for name in params["types"]:
             if name == "CLJ Eval":
                 s = re.sub(r"<script>\s*\(function \(\) \{\s*var SPECIAL.*?</script>", "", s, flags=re.S)
             if side == "afmt" and name == "CLJ Eval":
-                s = s.replace('<pre class="clj">{{Code}}</pre>', '<pre class="clj" data-run="{{Tags}}">{{Code}}</pre>')
+                # The printed output repeats the code, so the code itself is only a "Try it" button below it.
+                s = re.sub(r'<pre class="clj"( data-\w+="{{Tags}}")?>{{Code}}</pre>\s*', "", s)
+                s = s.replace('<pre class="clj">{{Output}}</pre>', '<pre class="clj">{{Output}}</pre>\n<pre class="clj" data-try="{{Tags}}">{{Code}}</pre>')
             if "_clj-card.js" not in s:
                 s = s.rstrip() + "\n" + LOADER
             t[side] = s
@@ -37,9 +40,16 @@ for name in params["types"]:
         m["css"] += CSS
     if "clj-run" not in m["css"]:
         m["css"] += RUN_CSS
+    if "clj-narrow" not in m["css"]:
+        m["css"] += NARROW
     col.models.update_dict(m)
     done.append(name)
 jvm = params.get("jvm_only", [])
 if jvm:
     col.tags.bulk_add(jvm, "clj::jvm-only")
+for i, fs in params.get("fields", {}).items():
+    n = col.get_note(int(i))
+    for k, v in fs.items():
+        n[k] = v
+    col.update_note(n)
 result = {"types": done, "jvm_only": len(jvm)}

@@ -22,6 +22,7 @@ def install():
         with open(target, "rb") as f:
             if f.read() == data:
                 return False
+        os.remove(target)  # Anki rescans media only when the folder changes, not a file in it
     with open(target, "wb") as f:
         f.write(data)
     return True

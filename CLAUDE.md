@@ -232,7 +232,7 @@ Three bundles, built into `viewer/js/` (ignored by git) with `cd cljs && clojure
 
 - `viewer`: the `/view` page, in Replicant. `frame`: audio, maths and height inside each card frame.
 - `card`: SCI for Anki cards. `tools/clj.py` copies it to the media folder as `_clj-card.js`, so it syncs and runs on phones as plain JavaScript. Note types get its loader from `scripts/clj-templates.py` (now QA, Cloze Note, CLJ Eval).
-  - `<pre class="clj">` is highlighted; with `data-run` it also gets Run and can be edited. The tag `clj::jvm-only` removes Run where ClojureScript answers differently from the JVM.
+  - `<pre class="clj">` is highlighted; with `data-run` it also gets Run and can be edited; with `data-try` it is a "Try it" button until tapped. The tag `clj::jvm-only` removes Run where ClojureScript answers differently from the JVM.
   - `<script type="text/clojure">` in a field or template is evaluated. Returned hiccup is rendered; a returned function is rendered again whenever the atom `state` changes.
   - `release check && node target/check.js sources.json` prints what each source evaluates to, for comparing with a card's printed answer.
 
