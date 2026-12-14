@@ -1,5 +1,8 @@
 # Roadmap: anki-mcp and the collection consolidation
 
+> This is the original design. What is left to do is in
+> `~/Documents/anki/PLAN.md` (since 2026-12-14); progress notes below may be old.
+
 Goal: turn the live collection (Mac profile `Apollo`, 154,162 notes, 630 decks on
 2026-12-06) into a small set of formal courses built on a few well-designed note
 types, using anki-mcp as the only write path.
@@ -27,8 +30,8 @@ types, using anki-mcp as the only write path.
 - [x] `anki {cmd:"speculate", script}` runs Python on a copy
 - [x] `anki {cmd:"apply"}`: refuses on drift, journals targets, checks the result
 - [x] Mac snapshots (`cp -c`) and Mac interpreter lookup
-- [ ] Host/Origin allowlist: verify after the next Anki restart
-      (Origin `http://evil.example` must get 403, loopback 200)
+- [x] Host/Origin allowlist: checked 2026-12-14 (Origin `http://evil.example`
+      gets 403; loopback is let through)
 
 Gate: the checks above pass; commit and push.
 
