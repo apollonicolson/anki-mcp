@@ -2,17 +2,44 @@
 from .base import T, ToolError, col
 
 
-@T("sync", "Sync collection and media with AnkiWeb (media continues in the background)")
-def sync():
+_UPLOAD = {"state": None}
+
+
+def _media(col):
+    s = col.media_sync_status()
+    return {"active": s.active, "progress": str(s.progress).strip()}
+
+
+@T("sync", "Sync collection and media with AnkiWeb (media continues in the background; call again to see "
+   "its progress). When AnkiWeb needs a one-way sync, upload=true replaces AnkiWeb's copy with this one: "
+   "anything other devices did not sync first is lost, so the user must agree each time. Never downloads.")
+def sync(upload: bool = False):
     from aqt import mw
+    from anki.sync import SyncOutput
     auth = mw.pm.sync_auth()
     if not auth:
         raise ToolError("Not logged in to AnkiWeb", hint="Log in via Tools > Preferences > Sync")
+    if _UPLOAD["state"] == "running":
+        return {"status": "upload still running", "media": _media(mw.col)}
     output = mw.col.sync_collection(auth, False)
-    if output.required:  # 0 when a normal merge was enough
-        return {"status": "one-way sync required: choose a side in Anki", "output": str(output)}
+    need = SyncOutput.ChangesRequired.Name(output.required)
+    if need in ("FULL_UPLOAD", "FULL_SYNC"):
+        if not upload:
+            return {"status": "one-way sync required", "required": need, "output": str(output),
+                    "hint": "Sync the other devices first, ask the user, then call sync with upload=true"}
+        import aqt.sync
+
+        def done():
+            _UPLOAD["state"] = "done"
+            mw.col.sync_media(auth)
+
+        _UPLOAD["state"] = "running"
+        aqt.sync.full_upload(mw, output.server_media_usn, done)
+        return {"status": "upload started", "hint": "Call sync again to see when it has finished"}
+    if need == "FULL_DOWNLOAD":
+        return {"status": "AnkiWeb wants a full download", "hint": "Not done from here: decide in Anki"}
     mw.col.sync_media(auth)
-    return {"status": "synced", "output": str(output)}
+    return {"status": "synced", "last_upload": _UPLOAD["state"], "media": _media(mw.col), "output": str(output)}
 
 
 T("version", "Get Anki version", lambda: {"anki": col().sched_ver(), "mcp": "1.0.0"})
