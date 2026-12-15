@@ -58,6 +58,7 @@
 (defn new-context [state]
   (sci/init {:namespaces {'user {'field (fn [k] (some-> (js/document.querySelector (str "[data-field=\"" k "\"]")) .-textContent str/trim))
                                  'state state}}
+             :aliases {'str 'clojure.string 'set 'clojure.set}
              :classes {'js js/globalThis :allow :all}}))
 
 (defn printed [ctx v]
